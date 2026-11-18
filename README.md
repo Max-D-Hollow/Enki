@@ -1,13 +1,13 @@
 # Enki
 
-App nativa de macOS para hablar con tus agentes: pulsas `⌃fn`, hablas, y la respuesta vuelve en voz mientras una píldora flotante muestra el estado.
+App nativa de macOS para hablar con tus agentes: pulsas `⌃fn`, hablas, y la respuesta vuelve en voz. Con `⇧⌃fn` abres directamente el modo texto. Una píldora flotante muestra el estado; un clic en su onda abre la superficie tipo Spotlight para escribir, buscar en el Mac y ver la respuesta en texto.
 
 Este repositorio es **el proyecto independiente**. Hasta noviembre de 2026 la app vivía dentro de Herdr (los mods `invocacion` e `invocacion-ajustes` dibujaban el bloque y los ajustes); ahora la app es autosuficiente y Herdr ya no la contiene. La integración antigua queda en `reference/herdr-mods/` solo como referencia histórica.
 
 ## Estado
 
-- **Funciona en macOS** con la app compilada: dictado (whisper), cerebro (OpenCode), voz (`say`), destinos, lápiz y señalización en pantalla.
-- **Pendiente:** los ajustes aún no tienen interfaz propia (el panel era el mod retirado). El siguiente paso es llevarlos a la píldora, con acceso también desde el menú de la barra (ver `docs/ROADMAP.md`).
+- **Funciona en macOS** con la app compilada: dictado (whisper), cerebro (OpenCode), voz (`say`), destinos, lápiz, señalización en pantalla, superficie de búsqueda/escritura y ajustes propios.
+- **Ajustes** en la superficie (apariencia, voz, sesión, permisos y autonomía), accesibles con el engranaje, el avatar y el menú de la barra.
 - Sin Xcode project: `swiftc` + `enki.sh`, un solo proceso AppKit.
 
 ## Compilar y ejecutar
@@ -28,7 +28,7 @@ Dependencias en el PATH (o en las rutas de reserva de `src/Audio.swift`):
 | `hc` | enviar a agentes de Herdr | ese destino desaparece |
 | `say` | voz | no habla |
 
-Permisos de macOS: **micrófono**, **Accesibilidad** (atajo `⌃fn`) y **Grabación de pantalla** (lápiz y `screencapture`). El atajo global se instala al arrancar; si falta Accesibilidad, la app la pide y reintenta cada 2 s.
+Permisos de macOS: **micrófono**, **Accesibilidad** (atajos `⌃fn` y `⇧⌃fn`) y **Grabación de pantalla** (lápiz y `screencapture`). El atajo global se instala al arrancar; si falta Accesibilidad, la app la pide y reintenta cada 2 s.
 
 ## Dónde vive lo tuyo
 

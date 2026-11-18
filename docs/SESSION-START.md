@@ -4,7 +4,7 @@ Pega esto como primer mensaje (o léelo antes de tocar nada). Está escrito para
 
 ---
 
-Estamos en `/Volumes/VM/Enki`, el proyecto independiente de **Enki**: una app nativa de macOS (Swift + AppKit) que se invoca con `⌃fn`, escucha, transcribe con whisper en local, piensa con OpenCode y responde con la voz del sistema. La interfaz es una píldora flotante de 322×62 que aparece donde está el cursor y desaparece al terminar.
+Estamos en `/Volumes/VM/Enki`, el proyecto independiente de **Enki**: una app nativa de macOS (Swift + AppKit) que se invoca con `⌃fn`, escucha, transcribe con whisper en local, piensa con OpenCode y responde con la voz del sistema. La interfaz es una píldora flotante (600×88) que aparece en la posición elegida y desaparece al terminar; un clic en la onda abre la superficie tipo Spotlight.
 
 Antes vivía dentro de Herdr, con dos mods que hacían de lanzador y de panel de ajustes. **Ya se retiraron**: la app es independiente y Herdr no la contiene. Los mods antiguos están en `reference/herdr-mods/` solo como referencia. La app conserva una API local (`state.json`, `SIGUSR1`, `SIGUSR2`, `command.txt`) y usa `hc` únicamente para el destino «agentes».
 

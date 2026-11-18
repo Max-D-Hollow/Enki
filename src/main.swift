@@ -6,9 +6,12 @@ import ApplicationServices
 
 final class HotkeyMonitor {
     var onToggle: (() -> Void)?
+    /// ⇧⌃fn: abre directamente el modo texto, sin pasar por la voz.
+    var onText: (() -> Void)?
     private var global: Any?
     private var local: Any?
     private var comboDown = false
+    private var textDown = false
 
     /// Monitores de teclado en vez de un CGEvent tap: en esta app macOS creaba el tap
     /// desactivado (necesita Input Monitoring) y no había forma de revivirlo. Los monitores
@@ -28,10 +31,21 @@ final class HotkeyMonitor {
     private func handle(_ event: NSEvent) {
         let f = event.modifierFlags
         let both = f.contains(.control) && f.contains(.function)
-        if both && !comboDown {
-            comboDown = true
-            DispatchQueue.main.async { self.onToggle?() }
-        } else if !both {
+        // La variante con Mayúsculas va primero: ⇧⌃fn es texto, no voz.
+        if both && f.contains(.shift) {
+            if !textDown {
+                textDown = true
+                DispatchQueue.main.async { self.onText?() }
+            }
+        } else {
+            textDown = false
+        }
+        if both && !f.contains(.shift) {
+            if !comboDown {
+                comboDown = true
+                DispatchQueue.main.async { self.onToggle?() }
+            }
+        } else {
             comboDown = false
         }
     }
@@ -93,6 +107,7 @@ func languageClause(_ language: String) -> String {
 final class Brain {
     private let paths: Paths
     private var proc: Process?
+    var sessionName = "ENKI"
     /// La sesión se crea una vez con un `run` normal y se guarda su id. Con `--session <id nuevo>`
     /// OpenCode no hereda el contexto de la cuenta y el modelo gratuito responde 429.
     private lazy var sessionFile = paths.data.appendingPathComponent("voice-session.txt")
@@ -110,7 +125,7 @@ final class Brain {
         if let id = currentSessionID() { return id }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: opencode)
-        p.arguments = ["run", "--format", "json", "--title", "Enki", "Hola"]
+        p.arguments = ["run", "--format", "json", "--title", sessionName, "Hola"]
         p.currentDirectoryURL = URL(fileURLWithPath: NSHomeDirectory())
         p.environment = env
         let out = Pipe()
@@ -140,6 +155,24 @@ final class Brain {
 
     var hasSession: Bool { currentSessionID() != nil }
 
+    /// El nombre se puede cambiar en Ajustes; la sesión existente se renombra sin perder historial.
+    func renameSession(_ name: String) {
+        guard let id = currentSessionID(), !name.isEmpty,
+              let opencode = Tools.opencode else { return }
+        let safe = name.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        let body = "{\"title\":\"\(safe)\"}"
+        DispatchQueue.global(qos: .utility).async {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: opencode)
+            p.arguments = ["api", "PATCH", "/api/session/\(id)", "-d", body]
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            try? p.run()
+            p.waitUntilExit()
+        }
+    }
+
     /// Tira la sesión de voz y crea otra con su historial vacío.
     func rotateSession(completion: @escaping (String?) -> Void) {
         guard let opencode = Tools.opencode else {
@@ -167,6 +200,8 @@ final class Brain {
     }
 
     func ask(_ text: String, to destination: Destination, files: [URL] = [], language: String,
+             mode: String = "voz", autonomy: String = "full",
+             onText: ((String) -> Void)? = nil,
              onSentence: @escaping (String) -> Void,
              completion: @escaping (Result<String, Error>) -> Void) {
         if case .agent(let address, _) = destination {
@@ -179,8 +214,23 @@ final class Brain {
             return
         }
 
-        let prompt = "[modo voz] Responde en una o dos frases, sin markdown ni listas, \(languageClause(language)). No expliques lo que vas a hacer. Petición: \(text)"
-        var args = ["run", "--format", "json"]
+        let style: String
+        if mode == "texto" {
+            style = "Responde de forma concisa y clara; puedes usar listas cortas si ayudan"
+        } else {
+            style = "Responde en una o dos frases, sin markdown ni listas"
+        }
+        let limits: String
+        switch autonomy {
+        case "minimal":
+            limits = "No ejecutes ninguna acción todavía: propón el plan y termina preguntando «¿Lo hago?». "
+        case "partial":
+            limits = "Puedes abrir, buscar, leer y resumir sin preguntar; antes de borrar, publicar, enviar o modificar repositorios, pide permiso en el texto. "
+        default:
+            limits = "Ejecuta lo necesario para cumplir la petición; lo destructivo o irreversible se pregunta igualmente. "
+        }
+        let prompt = "[modo \(mode)] \(style), \(languageClause(language)). \(limits)Petición: \(text)"
+        var args = ["run", "--format", "json", "--auto"]
         var env = ProcessInfo.processInfo.environment
         var cwd = NSHomeDirectory()
 
@@ -211,7 +261,7 @@ final class Brain {
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
 
-        let stream = StreamParser(onSentence: onSentence)
+        let stream = StreamParser(onSentence: onSentence, onText: onText)
         out.fileHandleForReading.readabilityHandler = { h in
             let d = h.availableData
             if !d.isEmpty { stream.feed(d) }
@@ -271,9 +321,12 @@ final class StreamParser {
     private var spoken = ""
     private(set) var sessionID: String?
     private let onSentence: (String) -> Void
+    private let onText: ((String) -> Void)?
 
-    init(onSentence: @escaping (String) -> Void) {
+    init(onSentence: @escaping (String) -> Void,
+         onText: ((String) -> Void)? = nil) {
         self.onSentence = onSentence
+        self.onText = onText
     }
 
     func feed(_ data: Data) {
@@ -288,7 +341,9 @@ final class StreamParser {
         }
         var chunks: [String] = []
         for line in lines { chunks.append(contentsOf: ingest(line)) }
+        let snapshot = spoken
         lock.unlock()
+        if let onText { DispatchQueue.main.async { onText(snapshot) } }
         for c in chunks { emit(c) }
     }
 
@@ -305,7 +360,9 @@ final class StreamParser {
             pending = ""
         }
         let reply = spoken.trimmingCharacters(in: .whitespacesAndNewlines)
+        let snapshot = spoken
         lock.unlock()
+        if let onText { DispatchQueue.main.async { onText(snapshot) } }
         for c in chunks { emit(c) }
         return reply
     }
@@ -369,7 +426,9 @@ final class App: NSObject, NSApplicationDelegate {
     let marker = MarkerOverlay()
     let picker = DestinationPicker()
     lazy var brain = Brain(paths: paths)
+    let surface = SurfaceController()
     var hotkey = HotkeyMonitor()
+    var appliedSessionName = ""
 
     var statusItem: NSStatusItem?
     var phase: Phase = .idle {
@@ -427,6 +486,20 @@ final class App: NSObject, NSApplicationDelegate {
             guard let self else { return }
             self.toggleDraw()
         }
+        pill.view.onTap = { [weak self] in
+            guard let self else { return }
+            self.openSurface(.search)
+        }
+        pill.view.onMic = { [weak self] in
+            guard let self else { return }
+            self.surface.hide(restoreFocus: false)
+            self.toggle()
+        }
+        pill.view.onStop = { [weak self] in self?.stopAll() }
+        pill.view.onGear = { [weak self] in self?.openSurface(.settings) }
+        pill.view.onExpand = { [weak self] in self?.openSurface(.search) }
+        pill.view.onClose = { [weak self] in self?.cancelAll() }
+        wireSurface()
         pencil.marksDirectory = paths.marks
         applyConfig()
         startConfigWatch()
@@ -435,8 +508,9 @@ final class App: NSObject, NSApplicationDelegate {
         startPencilSignal()
 
         hotkey.onToggle = { [weak self] in self?.toggle() }
+        hotkey.onText = { [weak self] in self?.openSurface(.search) }
         if hotkey.start() {
-            Log.write("atajo ⌃fn activo (accesibilidad=\(AXIsProcessTrusted()))")
+            Log.write("atajos ⌃fn y ⇧⌃fn activos (accesibilidad=\(AXIsProcessTrusted()))")
         } else {
             Log.write("sin atajo: pidiendo permiso de Accesibilidad")
             let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
@@ -468,6 +542,12 @@ final class App: NSObject, NSApplicationDelegate {
         let pencil = NSMenuItem(title: "Lápiz: dibujar en pantalla", action: #selector(menuPencil), keyEquivalent: "")
         pencil.target = self
         menu.addItem(pencil)
+        let search = NSMenuItem(title: "Buscar y escribir…", action: #selector(menuSearch), keyEquivalent: "")
+        search.target = self
+        menu.addItem(search)
+        let settings = NSMenuItem(title: "Ajustes…", action: #selector(menuSettings), keyEquivalent: ",")
+        settings.target = self
+        menu.addItem(settings)
         menu.addItem(NSMenuItem.separator())
         let out = NSMenuItem(title: "Salir", action: #selector(menuQuit), keyEquivalent: "q")
         out.target = self
@@ -482,15 +562,109 @@ final class App: NSObject, NSApplicationDelegate {
 
     @objc private func menuInvoke() { toggle() }
     @objc private func menuPencil() { openPencil() }
+    @objc private func menuSearch() { openSurface(.search) }
+    @objc private func menuSettings() { openSurface(.settings) }
     @objc private func menuQuit() { NSApp.terminate(nil) }
 
     func toggle() {
+        if surface.shown { surface.hide(restoreFocus: false) }
         switch phase {
         case .idle, .error: startListening()
         case .listening: finishListening()
         case .transcribing: break
         case .thinking, .speaking: cancelAll()
         }
+    }
+
+    // MARK: superficie
+
+    private func openSurface(_ mode: SurfaceMode) {
+        if phase != .idle { cancelAll() }
+        surface.show(mode, cfg: config)
+    }
+
+    private func stopAll() {
+        cancelAll()
+        surface.hide()
+    }
+
+    private func wireSurface() {
+        let m = surface.model
+        m.onSubmit = { [weak self] text, file in
+            guard let self else { return }
+            self.token += 1
+            let t = self.token
+            self.lastTranscript = text
+            self.lastReply = ""
+            self.surface.phase(.thinking)
+            self.ask(text, to: .own, files: file.map { [$0] } ?? [], token: t, fromSurface: true)
+        }
+        m.onMic = { [weak self] in
+            guard let self else { return }
+            self.surface.hide(restoreFocus: false)
+            self.startListening()
+        }
+        m.onStop = { [weak self] in self?.stopAll() }
+        m.onClose = { [weak self] in self?.surface.hide() }
+        m.onOpen = { [weak self] url in
+            NSWorkspace.shared.open(url)
+            self?.surface.hide()
+        }
+        m.onApply = { [weak self] cfg in
+            guard let self else { return }
+            self.config = cfg
+            cfg.save(self.paths)
+            self.configStamp = Self.stamp(self.paths.configFile)
+            self.applyConfig()
+            self.surface.refresh(cfg: cfg)
+        }
+        m.onClearHistory = { [weak self] in
+            guard let self else { return }
+            let alert = NSAlert()
+            alert.messageText = "¿Borrar el historial de Enki?"
+            alert.informativeText = "Se elimina la sesión y se crea otra vacía con el mismo nombre."
+            alert.addButton(withTitle: "Borrar")
+            alert.addButton(withTitle: "Cancelar")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            self.refreshOwnSession()
+            self.surface.model.notice = "Historial borrado; sesión nueva."
+        }
+        m.onAvatarFile = { [weak self] url in
+            self?.setAvatar(url)
+        }
+        m.onPreview = { [weak self] cfg in
+            guard let self else { return }
+            self.pill.preview(cfg, userColor: self.colorUser, agentColor: self.colorAgent)
+        }
+        m.onTestVoice = { [weak self] name, rate in
+            self?.testVoice(name, rate)
+        }
+    }
+
+    private func setAvatar(_ url: URL) {
+        guard let img = NSImage(contentsOf: url),
+              let tiff = img.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff),
+              let png = rep.representation(using: .png, properties: [:]) else { return }
+        try? FileManager.default.createDirectory(at: paths.assets, withIntermediateDirectories: true)
+        let dest = paths.assets.appendingPathComponent("avatar.png")
+        guard (try? png.write(to: dest, options: .atomic)) != nil else { return }
+        config.avatar = dest.path
+        config.save(paths)
+        configStamp = Self.stamp(paths.configFile)
+        applyConfig()
+        surface.model.cfg = config
+        surface.model.draft.avatar = config.avatar
+        surface.model.notice = "Avatar actualizado."
+    }
+
+    private func testVoice(_ name: String, _ rate: Double) {
+        let voice = name.isEmpty ? (Voices.pick(config.language) ?? "Mónica") : name
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: Tools.say)
+        p.arguments = ["-v", voice, "-r", String(Int(rate)),
+                       "Hola, soy Enki. Así suena mi voz."]
+        try? p.run()
     }
 
     // MARK: flow
@@ -619,7 +793,8 @@ final class App: NSObject, NSApplicationDelegate {
         ask(text, to: .own, files: [], token: t)
     }
 
-    private func ask(_ text: String, to destination: Destination, files: [URL] = [], token t: Int) {
+    private func ask(_ text: String, to destination: Destination, files: [URL] = [],
+                     token t: Int, fromSurface: Bool = false) {
         if case .agent(_, let name) = destination {
             // A otro agente: se le deja el texto tecleado y se confirma en voz.
             brain.ask(text, to: destination, files: files, language: config.language, onSentence: { _ in }, completion: { [weak self] result in
@@ -635,22 +810,41 @@ final class App: NSObject, NSApplicationDelegate {
             })
             return
         }
-        brain.ask(text, to: destination, files: files, language: config.language, onSentence: { [weak self] sentence in
+        let mode = fromSurface ? "texto" : "voz"
+        brain.ask(text, to: destination, files: files, language: config.language,
+                  mode: mode, autonomy: config.autonomy,
+                  onText: { [weak self] full in
+                      self?.surface.push(text: full)
+                  },
+                  onSentence: { [weak self] sentence in
             guard let self, self.token == t else { return }
             if self.phase != .speaking { self.setPhase(.speaking) }
+            self.surface.push(sentence: sentence)
             self.speaker.enqueue(App.speakable(sentence))
         }, completion: { [weak self] result in
             guard let self, self.token == t else { return }
             switch result {
             case .failure(let e):
                 Log.write("error opencode: \(e)")
+                self.surface.model.awaitingConfirm = false
                 if self.phase == .speaking { self.speaker.stopAll() }
+                self.surface.phase(.error)
                 self.fail("No he podido pensar")
             case .success(let reply):
                 Log.write("respuesta: \(reply)")
                 self.lastReply = reply
+                self.surface.push(text: reply)
                 StateDoc.save(self.paths, phase: self.phase.rawValue,
                               transcript: self.lastTranscript, reply: reply)
+                self.surface.phase(self.phase == .speaking ? .speaking : .idle)
+                if self.config.autonomy == "minimal", !self.surface.model.awaitingConfirm {
+                    if !self.surface.shown { self.surface.presentConfirm(cfg: self.config) }
+                    self.surface.model.showConfirm = true
+                }
+                self.surface.model.awaitingConfirm = false
+                if !self.surface.shown, let url = App.firstExistingPath(reply) {
+                    self.surface.presentResult(url, cfg: self.config)
+                }
             }
         })
     }
@@ -678,6 +872,7 @@ final class App: NSObject, NSApplicationDelegate {
 
     func setPhase(_ p: Phase, envelope: VoiceEnvelope? = nil) {
         phase = p
+        surface.phase(p)
         StateDoc.save(paths, phase: p.rawValue, transcript: lastTranscript, reply: lastReply)
         switch p {
         case .idle:
@@ -686,6 +881,7 @@ final class App: NSObject, NSApplicationDelegate {
             pencil.reset()
             pill.view.drawing = false
         case .listening, .transcribing, .thinking, .speaking, .error:
+            if surface.shown { break }
             pill.present(p, cfg: config, userColor: colorUser, agentColor: colorAgent, envelope: envelope)
             if p != .listening && p != .speaking { pill.view.setLevels([]) }
         }
@@ -698,8 +894,14 @@ final class App: NSObject, NSApplicationDelegate {
         let auto = Voices.pick(config.language)
         speaker.voice = config.voice.isEmpty ? (auto ?? "Mónica") : config.voice
         speaker.rate = config.rate
+        brain.sessionName = config.sessionName
+        if brain.hasSession, appliedSessionName != config.sessionName {
+            brain.renameSession(config.sessionName)
+        }
+        appliedSessionName = config.sessionName
         Log.write("voz \(speaker.voice) · idioma \(config.language)")
         pill.apply(config, userColor: colorUser, agentColor: colorAgent)
+        surface.refresh(cfg: config)
     }
 
     private func startConfigWatch() {
@@ -803,6 +1005,15 @@ final class App: NSObject, NSApplicationDelegate {
             openPencil()
         } else if cmd == "refresh-session" {
             refreshOwnSession()
+        } else if cmd == "search" {
+            openSurface(.search)
+        } else if cmd.hasPrefix("search ") {
+            openSurface(.search)
+            surface.setQuery(String(cmd.dropFirst(7)))
+        } else if cmd == "settings" {
+            openSurface(.settings)
+        } else if cmd == "stop" {
+            stopAll()
         } else if cmd.hasPrefix("mark ") {
             mark(String(cmd.dropFirst(5)))
         }
@@ -863,9 +1074,24 @@ final class App: NSObject, NSApplicationDelegate {
         speaker.enqueue(text)
     }
 
+    /// Si la respuesta menciona una ruta que existe, la superficie la enseña.
+    static func firstExistingPath(_ text: String) -> URL? {
+        let separators = CharacterSet.whitespacesAndNewlines
+            .union(CharacterSet(charactersIn: "«»\"'()[]{}<>,;:"))
+        for raw in text.components(separatedBy: separators) {
+            var p = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if p.hasPrefix("~") { p = NSHomeDirectory() + p.dropFirst() }
+            guard p.hasPrefix("/"), p.count > 1 else { continue }
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: p, isDirectory: &isDir) {
+                return URL(fileURLWithPath: p)
+            }
+        }
+        return nil
+    }
+
     /// «señala el botón Guardar» → objetivo, sin pasar por el cerebro.
-    static func markTarget(_ text: String) -> String? {
-        let lowered = text.lowercased()
+    static func markTarget(_ text: String) -> String? {        let lowered = text.lowercased()
         for prefix in ["señálame ", "señalame ", "señala ", "muéstrame ", "muestrame ",
                        "point at ", "point to "] {
             if lowered.hasPrefix(prefix) {

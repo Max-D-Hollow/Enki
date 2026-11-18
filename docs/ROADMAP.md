@@ -2,21 +2,21 @@
 
 Orden pensado para que cada paso deje la app usable. No es una lista de deseos: los tres primeros son lo que separa «proyecto» de «producto».
 
-## 1. Ajustes dentro de la píldora (bloqueante)
+## 1. Ajustes dentro de la píldora (hecho)
 
 Hoy la única UI de ajustes era el mod retirado; sin él, `config.json` se edita a mano. Portar las cinco secciones a la propia píldora:
 
-- [ ] Expansión de la cápsula (322×62 → panel) con transición corta, cierre con Esc y clic fuera.
-- [ ] Entrada **Ajustes…** en el menú de la barra que abre/cierra la misma superficie.
-- [ ] Altura máxima y scroll si no cabe; foco de teclado y Tab entre controles.
-- [ ] Colores con campo hex y muestras; validación antes de guardar.
-- [ ] Píldora: tamaño, transparencia, opacidad, desenfoque y posición, con vista previa real (reutilizar `PillController.preview`).
-- [ ] Sesión: días de retención y botón de renovar (`brain.rotateSession`).
-- [ ] Voz: idioma, lista agrupada por género desde `Voices`, ritmo, botón de prueba («Hola, soy …»).
-- [ ] Aplicar / Revertir; nada se escribe hasta aplicar.
-- [ ] Abrir desde el menú de la barra y con `⌘,`.
+- [x] Expansión de la cápsula (322×62 → panel) con transición corta, cierre con Esc y clic fuera.
+- [x] Entrada **Ajustes…** en el menú de la barra que abre/cierra la misma superficie.
+- [x] Altura máxima y scroll si no cabe; foco de teclado y Tab entre controles.
+- [x] Colores con campo hex y muestras; validación antes de guardar.
+- [x] Píldora: tamaño, transparencia, opacidad, desenfoque y posición, con vista previa real (reutilizar `PillController.preview`).
+- [x] Sesión: días de retención y botón de renovar (`brain.rotateSession`).
+- [x] Voz: idioma, lista agrupada por género desde `Voices`, ritmo, botón de prueba («Hola, soy …»).
+- [x] Aplicar / Revertir; nada se escribe hasta aplicar.
+- [x] Abrir desde el menú de la barra y con `⌘,`.
 
-Decisión pendiente: ventana normal vs panel flotante; ¿la app deja de ser `.accessory`?
+Resuelto: panel flotante SwiftUI (`Surface.swift`), la app sigue siendo `.accessory`.
 
 ## 2. Desacoplar Herdr del todo
 
@@ -48,7 +48,7 @@ Decisión pendiente: ventana normal vs panel flotante; ¿la app deja de ser `.ac
 ## 6. Cerebro y proveedores
 
 - [ ] Abstraer `Brain` (protocolo): OpenCode hoy; API directa o modelo local mañana.
-- [ ] Streaming de texto a la píldora (mostrar la frase que se está diciendo).
+- [x] Streaming de texto a la píldora (mostrar la frase que se está diciendo).
 - [ ] Cancelación inmediata de la petición y de `say` (ya existe; revisar fugas).
 - [ ] Historial de turnos consultable, sin convertirlo en un chat.
 

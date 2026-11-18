@@ -4,7 +4,7 @@ Registro de lo que se decidió y por qué. Si algo cambia, se reescribe la entra
 
 ## Producto
 
-**La píldora, no una ventana.** El asistente aparece donde está el cursor y desaparece. Una ventana de chat habría convertido el producto en otro chat; la píldora mantiene el turno corto y la atención en lo que estás haciendo.
+**La píldora, no una ventana.** El asistente aparece en la posición elegida y desaparece. Una ventana de chat habría convertido el producto en otro chat; la píldora mantiene el turno corto y la atención en lo que estás haciendo.
 
 **Respuestas de una o dos frases.** El prompt lo pide explícitamente y `say` corta a 320 caracteres. Es una decisión de producto: si la respuesta es larga, se lee, no se escucha.
 
@@ -61,3 +61,23 @@ La app pasa a ser un proyecto independiente. Se retiran `invocacion` e `invocaci
 Rebautizada como **Enki** (2026-11-18): nombre visible, bundle `Enki.app`, ejecutable `enki` y carpeta de datos `Application Support/Enki` (se migra sola la antigua `Invocacion`). El identificador técnico sigue siendo `dev.maxasum.invocacion` para no invalidar los permisos de macOS; cambiarlo obliga a volver a concederlos.
 
 Superficie decidida: **los ajustes viven dentro de la píldora** (se expande al pulsar el engranaje) y también se abren desde **Ajustes…** en el menú de la barra, junto a Invocar, Lápiz y Salir. La app sigue siendo `.accessory`, sin Dock. El lápiz es producto base. Dirección futura: un campo tipo Spotlight dentro de la píldora para escribir o dictar órdenes.
+
+## Superficie, 2026-11-18
+
+**SwiftUI dentro de `NSPanel`, no una ventana normal.** La píldora sigue siendo AppKit y dibuja el modo voz compacto. Buscar, escribir, la respuesta y los ajustes viven en una superficie aparte con material de cristal; así el atajo `⌃fn` no cambia de comportamiento y la app continúa siendo `.accessory`.
+
+**`⇧⌃fn` abre el texto sin pasar por la voz (2026-11-18).** La variante con Mayúsculas va primero en el monitor: si está pulsada, abre la superficie y no inicia escucha. El clic en la onda se conserva.
+
+**Abrir sí roba el foco; `⌃fn` no.** El clic en la píldora es una acción deliberada de teclado y ratón: la superficie se hace `key`, el campo toma el foco y al cerrar se reactiva la app anterior. El atajo de voz nunca activa la app.
+
+**Búsqueda en dos tiempos.** `mdfind` por nombre al instante y por contenido con retardo; si Spotlight no devuelve nada, un recorrido acotado de Documentos, Escritorio, Descargas e iCloud. El índice no se toca ni se duplica.
+
+**La autonomía es contrato, no sandbox.** El nivel se escribe en el prompt (`full`/`partial`/`minimal`) y `minimal` añade la fila Sí/No. `opencode --auto` sigue aprobando permisos no denegados: la barrera real de lo destructivo es la política de OpenCode y el contrato del prompt.
+
+**Posición libre se recuerda y se recorta.** Arrastrar guarda `freeX/freeY`; al colocar y al soltar se limita al `visibleFrame`, para que la píldora no quede bajo la barra de menús.
+
+**La píldora y la superficie comparten piel.** Radio 26, cristal oscuro, avatar de 60, lupa y los mismos iconos y márgenes. La píldora conserva el lápiz (solo existe en voz). La zona de la onda ocupa el hueco del campo de texto y es lo único que abre la superficie al hacer clic; el resto de la píldora sigue sirviendo para arrastrarla.
+
+**Borde y halo configurables, separados de la onda.** `colorBorder`, `borderEnabled` y `borderAlpha` afectan a píldora y superficie. Apagarlos no oculta el aviso de error, que sigue siendo rojo.
+
+**Sin posiciones junto al cursor (2026-11-18).** `cursor`, `follow` y `corner` se retiran: el puntero podía quedar encima de la píldora y estorbar el clic o la escritura. Quedan `free` con memoria y los nueve presets; las configuraciones viejas migran a `center`.

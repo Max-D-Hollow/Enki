@@ -8,13 +8,15 @@ Un solo proceso AppKit, sin Xcode project ni storyboards. `Info.plist` lo marca 
 NSApplication
 └─ App (NSApplicationDelegate)
    ├─ NSStatusItem            ◇ / ◉, menú: Invocar, Lápiz, Salir
-   ├─ HotkeyMonitor           ⌃fn global + local (NSEvent monitors)
+   ├─ HotkeyMonitor           ⌃fn (voz) y ⇧⌃fn (texto) global + local
    ├─ Recorder                AVAudioEngine → WAV
    ├─ Transcribe              sox + whisper-cli
    ├─ Brain                   opencode run / hc send
    ├─ StreamParser            JSON por líneas → frases
    ├─ Speaker                 say en cola
    ├─ PillController          NSPanel flotante + PillView
+   ├─ SurfaceController       NSPanel SwiftUI: buscar, preguntar, ajustes
+   ├─ SearchManager           apps en memoria + mdfind (nombre/contenido) + recorrido
    ├─ DestinationPicker       NSPanel 430 px junto al cursor
    ├─ PencilOverlay           lienzo sobre la pantalla
    └─ MarkerOverlay           anillo/etiqueta 3 s
@@ -29,6 +31,8 @@ Todo el trabajo lento (whisper, `opencode`, OCR) va en cola global y vuelve al m
 | `main.swift` | Atajo, transcripción, cerebro, parser de frases, delegado de la app, señales y comandos. |
 | `Audio.swift` | `Recorder` (AVAudioEngine), `Wav` (PCM 16 bit), `Voices` (inventario/género/elección), `Speaker` (`say`), `VoiceEnvelope`. |
 | `Pill.swift` | `PillView` (avatar, matriz de puntos, lápiz) y `PillController` (ventana, posición, blur, preview). |
+| `Surface.swift` | `SurfaceModel` (estado de búsqueda, respuesta, ajustes), vistas SwiftUI y `SurfaceController` (panel, tamaño, foco, QuickLook). |
+| `Search.swift` | `SearchManager`: catálogo de apps, `mdfind` por nombre y contenido, recorrido de carpetas visibles, iconos. |
 | `Screen.swift` | Captura (`screencapture`), OCR (Vision), localización de texto, marcador y lápiz. |
 | `Destination.swift` | Destinos (propia, sesiones de OpenCode, agentes de Herdr) y el selector flotante. |
 | `Config.swift` | Modelo de ajustes, rutas, migración, log y `state.json`. |
@@ -50,6 +54,16 @@ Todo el trabajo lento (whisper, `opencode`, OCR) va en cola global y vuelve al m
 - **Voz:** `say -v <voz> -r <rate> <frase>` en cola; cada frase nueva reinicia la envolvente (`VoiceEnvelope`, 30 valores/s sintéticos con pausas en la puntuación) para que la onda acompañe sin medir el audio real. El final exacto lo marca el proceso `say`.
 - **Fases:** cada cambio escribe `state.json` (fase, transcripción, respuesta, `at`). La píldora se muestra en todo menos `idle`; `idle` la oculta y borra los trazos.
 
+## Superficie
+
+`⌃fn` no toca la superficie: escucha igual que siempre. Un clic en la onda de la píldora, `⇧⌃fn` o el menú abren `SurfaceController`, un `NSPanel` con `canBecomeKey` y SwiftUI dentro. Al abrir guarda la app anterior y la reactiva al cerrar.
+
+- **Búsqueda:** `SurfaceModel` pinta primero la fila «Preguntar a Enki» y las apps que coinciden; `SearchManager` lanza `mdfind` por nombre al teclear (con 120 ms de retardo) y por contenido después. Si no hay índice, recorre Documentos, Escritorio, Descargas e iCloud con límite de profundidad. Los resultados que llegan tarde se descartan por `token`.
+- **Respuesta:** `Brain.ask` recibe `mode: "texto"` (estilo conciso) y `autonomy`; `onText` empuja el texto acumulado y `onSentence` marca la frase que `say` está pronunciando.
+- **Vista previa:** `QLPreviewView` a la derecha. Enter abre el archivo o envía la pregunta; Esc cierra; ↑↓ y ratón mueven la selección.
+- **Tamaño:** 144 px cerrada, 620×880 expandida, 660×900 en ajustes, con scroll interno y colocación en la pantalla del cursor.
+- **Autonomía:** el prompt describe el nivel (`full`/`partial`/`minimal`); en `minimal` la superficie muestra la fila Sí/No. `opencode` se ejecuta con `--auto`, así que el límite es el contrato del prompt, no un sandbox.
+
 ## Ajustes
 
 `Config` es un struct plano que se carga al arrancar y **se recarga solo** cuando cambia el fichero (stamp de fecha+tamaño cada 1 s). No hay notificaciones ni IPC: el fichero es la API.
@@ -61,16 +75,21 @@ Todo el trabajo lento (whisper, `opencode`, OCR) va en cola global y vuelve al m
 | `rate` | `190` | 120–280 | palabras por minuto de `say` |
 | `colorUser` | `#FF2D2D` | hex | onda al escuchar |
 | `colorAgent` | `#35E07A` | hex | onda al hablar |
+| `colorBorder` | `#FF2D2D` | hex | borde y halo de píldora y superficie |
+| `borderAlpha` | `1` | 0–1 | 0 = sin borde |
+| `borderEnabled` | `true` | bool | apaga borde y halo; los errores siguen en rojo |
 | `model` | `models/ggml-small-q5_1.bin` | ruta absoluta o relativa al root | |
 | `maxSeconds` | `300` | fijo | corte por duración |
 | `silenceSeconds` | `10` | fijo | corte por silencio |
-| `position` | `cursor` | `cursor`, `follow`, `corner`, `free` | |
+| `position` | `center` | `free`, `topLeft`…`bottomRight`, `center` | presets con margen; `free` recuerda `freeX/freeY` |
 | `scale` | `1` | 0,6–1,5 | |
 | `transparent` | `false` | bool | activa blur + opacidad; hereda `blur` antiguo |
 | `opacity` | `1` | 0,05–1 | solo el fondo |
 | `blurRadius` | `18` | 0–40 | mapeado a alpha del `NSVisualEffectView` |
 | `freeX` / `freeY` | `0` | puntos | 0 = sin posición guardada |
 | `refreshDays` | `7` | 1–30 | retención de la sesión de voz |
+| `sessionName` | `ENKI` | texto | se renombra la sesión al cambiarlo |
+| `historyEnabled` / `avatar` / `autonomy` | `true` / `""` / `full` | — / ruta PNG / `full`, `partial`, `minimal` | |
 | `markerPreset` | `ringLabel` | `ringLabel`, `ring`, `arrow` | fijo |
 | `markerSeconds` | `3` | fijo | |
 
@@ -82,7 +101,7 @@ Todo el trabajo lento (whisper, `opencode`, OCR) va en cola global y vuelve al m
 |---|---|
 | `SIGUSR1` | alterna el turno (lo mandaba el botón del mod de Herdr) |
 | `SIGUSR2` | abre el lápiz |
-| `data/command.txt` | `pencil`, `refresh-session`, `mark <texto>`; la app lo borra al leerlo |
+| `data/command.txt` | `pencil`, `refresh-session`, `search [texto]`, `settings`, `stop`, `mark <texto>`; la app lo borra al leerlo |
 
 El fichero se consume por stamp cada segundo, junto con la config. Un comando desconocido se registra y se ignora.
 
@@ -105,7 +124,8 @@ Al arrancar se borran las marcas de un turno anterior que no se cerró.
 
 ```bash
 swiftc -O -swift-version 5 -o bin/Enki.app/Contents/MacOS/enki src/*.swift \
-  -framework AppKit -framework AVFoundation -framework CoreGraphics -framework ApplicationServices
+  -framework AppKit -framework AVFoundation -framework CoreGraphics -framework ApplicationServices \
+  -framework SwiftUI -framework Quartz
 ```
 
 `enki.sh` copia `Info.plist` y los assets, y firma ad-hoc con un **requisito designado por identificador**:

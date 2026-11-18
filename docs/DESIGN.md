@@ -51,7 +51,7 @@ Estados visuales:
 | `speaking` | `agent` | normal |
 | `error` | `user` atenuado | borde `systemRed` 0.9 |
 
-Posiciones: `cursor` (18 px a la derecha/abajo del puntero, con volteo si no cabe), `follow` (recoloca cada 100 ms), `corner` (centro-abajo, 24 px), `free` (posición guardada al arrastrar; si cae fuera de pantalla vuelve a cursor).
+Posiciones: `free` (se arrastra y se recuerda; si cae fuera de pantalla se recorta al área visible) y los nueve presets de la cuadrícula (esquinas, bordes y centro), con 28/32 px de margen. Sin posición junto al cursor: el puntero no debe tapar la píldora ni impedir escribir.
 
 ## Selector de destinos
 

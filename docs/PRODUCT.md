@@ -27,7 +27,7 @@ El nombre viene de eso: invocas al agente, no lo abres.
 | `speaking` | onda verde con la envolvente de la voz | Hablando |
 | `error` | borde rojo y sonido `Basso` | Algo falló; vuelve sola a reposo en 1,8 s |
 
-El rojo es tuyo y el verde es del agente. Se cambian en ajustes.
+El rojo es tuyo y el verde es del agente. El borde y el halo tienen color, opacidad y apagado propios. Todo se cambia en ajustes.
 
 ## Destinos
 
@@ -38,6 +38,25 @@ Cuando hablas sin dibujar, la petición va a **su propia sesión de OpenCode** (
 - **Agentes en Herdr** — terminales vivos; se les escribe el texto tal cual y la app confirma en voz («Enviado a …»), sin esperar respuesta.
 
 El selector es un panel flotante junto al cursor, con teclado (↑↓, Enter, Esc) y ratón.
+
+## Superficie de búsqueda y escritura
+
+La píldora sigue siendo la voz: `⌃fn` escucha al instante, sin robar el foco. **Un clic en la onda** o **`⇧⌃fn`** abren directamente la superficie, un panel de cristal con el mismo lenguaje visual:
+
+- **Escribir y preguntar.** El campo busca a la vez en apps y archivos; la primera fila es siempre **Preguntar a Enki**. Enter envía la pregunta al cerebro y la respuesta se pinta mientras se habla, con la frase que suena resaltada. Esc cierra.
+- **Buscar.** Apps del sistema y del usuario, nombres de archivo y contenido (Spotlight; si falta índice, recorre Documentos, Escritorio, Descargas e iCloud). ↑↓ y ratón mueven la selección; Enter abre; el icono de rejilla abre el lanzador de apps dentro del panel.
+- **Adjuntar contexto.** Si la fila seleccionada es un archivo, Enter en «Preguntar a Enki» lo manda como adjunto.
+- **Vista previa.** QuickLook a la derecha del resultado seleccionado, también cuando el turno vino por voz y la respuesta menciona una ruta existente.
+- **Parar.** El cuadrado aborta voz, modelo y cierra sin dejar nada.
+- **Ajustes** con el engranaje o el avatar: apariencia (cristal, opacidad, desenfoque, tamaño, borde y halo, posición libre o presets), voz (idioma, lista, ritmo, probar), sesión (nombre, historial, retención, borrar), permisos con estado y atajo a Ajustes del Sistema, y autonomía.
+
+## Autonomía
+
+- **Completa:** actúa dentro de lo pedido.
+- **Parcial:** pregunta antes de acciones serias o destructivas.
+- **Mínima:** propone un plan y pide permiso antes de todo, con Sí/No en la superficie (Enter/Esc).
+
+Lo destructivo o irreversible se pregunta siempre, igual que en OpenCode. La autonomía se implementa en el contrato del prompt y en `--auto`; no es una barrera de seguridad adicional.
 
 ## Lápiz y señales
 

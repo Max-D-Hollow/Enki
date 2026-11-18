@@ -4,17 +4,21 @@ enum Phase: String {
     case idle, listening, transcribing, thinking, speaking, error
 }
 
+/// Píldora compacta: cristal oscuro, borde rojo, avatar sin marco y onda de voz.
 final class PillView: NSView {
     var phase: Phase = .idle {
         didSet { needsDisplay = true }
     }
     var waveColor = NSColor.systemRed
-    var accentColor = NSColor(calibratedRed: 1, green: 0.78, blue: 0.35, alpha: 1)
+    var accentColor = NSColor(calibratedRed: 0.2, green: 0.88, blue: 0.48, alpha: 1)
+    /// Borde y halo: color y opacidad propios, independientes de la onda.
+    var borderColor = NSColor.systemRed
+    var borderAlpha: CGFloat = 1
     var levels = [Float](repeating: 0, count: 26)
     var frameIndex = 0
     var avatar: NSImage?
     var errorFlash = false
-    /// Opacidad del fondo (solo el fondo; avatar, onda y lápiz van siempre a plena).
+    /// Opacidad del fondo (solo el fondo; avatar, onda y botones van siempre a plena).
     var backgroundAlpha: CGFloat = 1
     /// Escala 0.6 – 1.5: la ventana crece y el dibujo se escala con ella.
     var scale: CGFloat = 1 {
@@ -22,24 +26,55 @@ final class PillView: NSView {
     }
     var onDragEnd: ((NSPoint) -> Void)?
     var onPencil: (() -> Void)?
+    var onTap: (() -> Void)?
+    var onMic: (() -> Void)?
+    var onStop: (() -> Void)?
+    var onGear: (() -> Void)?
+    var onExpand: (() -> Void)?
+    var onClose: (() -> Void)?
     /// Modo dibujo activo (el lápiz se enciende).
     var drawing = false {
         didSet { needsDisplay = true }
     }
 
     let columns = 26
-    let rows = 7
-    /// Geometría de referencia; la escala se aplica al contexto de dibujo.
-    let baseSize = NSSize(width: 322, height: 62)
+    let baseSize = NSSize(width: 600, height: 88)
 
     private var dragStart: NSPoint?
-    private var pencilPressed = false
-    private var pencilHover = false
+    private var downPoint: NSPoint?
+    private var pressed: Control?
+    private var hovered: Control?
+    private var hoverWave = false
+    private var moved = false
     private var tracking: NSTrackingArea?
 
-    /// Lápiz (modo dibujo), a la derecha de la onda.
-    private var pencilRect: NSRect {
-        NSRect(x: baseSize.width - 78, y: (baseSize.height - 30) / 2, width: 30, height: 30)
+    private enum Control: CaseIterable {
+        case avatar, mic, stop, pencil, gear, expand, close
+    }
+
+    private var controlSize: CGFloat { 30 }
+
+    private func rect(_ c: Control) -> NSRect {
+        let y = (baseSize.height - controlSize) / 2
+        let gap: CGFloat = 6
+        let right = baseSize.width - 18 - controlSize
+        let step = controlSize + gap
+        switch c {
+        case .avatar:
+            return NSRect(x: 16, y: (baseSize.height - 60) / 2, width: 60, height: 60)
+        case .close:  return NSRect(x: right, y: y, width: controlSize, height: controlSize)
+        case .expand: return NSRect(x: right - step, y: y, width: controlSize, height: controlSize)
+        case .gear:   return NSRect(x: right - step * 2, y: y, width: controlSize, height: controlSize)
+        case .pencil: return NSRect(x: right - step * 3, y: y, width: controlSize, height: controlSize)
+        case .stop:   return NSRect(x: right - step * 4, y: y, width: controlSize, height: controlSize)
+        case .mic:    return NSRect(x: right - step * 5, y: y, width: controlSize, height: controlSize)
+        }
+    }
+
+    /// Misma zona que el campo de texto de la superficie: es lo que abre el modo texto.
+    private var waveRect: NSRect {
+        NSRect(x: 118, y: 12, width: rect(.mic).minX - 12 - 118,
+               height: baseSize.height - 24)
     }
 
     /// Punto del ratón en la geometría de referencia.
@@ -70,35 +105,133 @@ final class PillView: NSView {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.saveGState()
         ctx.scaleBy(x: scale, y: scale)
-        let h = baseSize.height
+
         let pill = NSBezierPath(roundedRect: NSRect(origin: .zero, size: baseSize).insetBy(dx: 1, dy: 1),
-                                xRadius: h / 2, yRadius: h / 2)
+                                xRadius: 26, yRadius: 26)
 
-        // Solo el fondo obedece a transparencia/desenfoque.
-        NSColor(calibratedWhite: 0.06, alpha: backgroundAlpha).setFill()
-        pill.fill()
+        // Mismo cristal que la superficie: oscuro, sin tinte de fondo.
+        let top = NSColor(calibratedWhite: 0, alpha: 0.28 * backgroundAlpha)
+        let bottom = NSColor(calibratedWhite: 0, alpha: 0.48 * backgroundAlpha)
+        if let grad = NSGradient(starting: top, ending: bottom) {
+            grad.draw(in: pill, angle: -90)
+        } else {
+            top.setFill()
+            pill.fill()
+        }
 
-        let border = errorFlash ? NSColor.systemRed.withAlphaComponent(0.9)
-                                : NSColor.white.withAlphaComponent(0.10)
-        border.setStroke()
-        pill.lineWidth = 1
-        pill.stroke()
+        // Halo y borde: color propio, opacidad propia y posibilidad de apagarlos.
+        let edge = errorFlash ? NSColor.systemRed : borderColor
+        let edgeAlpha = errorFlash ? max(borderAlpha, 0.55) : borderAlpha
+        if edgeAlpha > 0 {
+            ctx.saveGState()
+            ctx.setShadow(offset: .zero, blur: 18, color: edge.withAlphaComponent(0.5 * edgeAlpha).cgColor)
+            edge.withAlphaComponent(0.55 * edgeAlpha).setStroke()
+            pill.lineWidth = 1.2
+            pill.stroke()
+            ctx.restoreGState()
+        }
 
         drawAvatar()
-        drawMatrix()
-        drawPencil()
+        drawSearch()
+        if hoverWave { drawWaveHover() }
+        drawWave()
+        drawControls()
         ctx.restoreGState()
     }
 
-    private func drawPencil() {
-        let r = pencilRect
-        // Sin caja: solo un halo suave cuando el puntero está encima.
-        if pencilHover || pencilPressed {
-            NSColor.white.withAlphaComponent(pencilPressed ? 0.20 : 0.11).setFill()
-            NSBezierPath(ovalIn: r.insetBy(dx: 2, dy: 2)).fill()
+    /// Misma lupa que la superficie, para que la zona se lea como el campo de texto.
+    private func drawSearch() {
+        let r = NSRect(x: 90, y: (baseSize.height - 18) / 2, width: 18, height: 18)
+        drawSymbol("magnifyingglass", in: r, color: NSColor.white.withAlphaComponent(0.35))
+    }
+
+    private func drawWaveHover() {
+        NSColor.white.withAlphaComponent(0.05).setFill()
+        NSBezierPath(roundedRect: waveRect, xRadius: 10, yRadius: 10).fill()
+    }
+
+    /// Avatar escalado, sin recorte circular ni marco: un PNG transparente entra limpio.
+    private func drawAvatar() {
+        let box = rect(.avatar)
+        guard let img = avatar, img.size.width > 0, img.size.height > 0 else { return }
+        let ratio = min(box.width / img.size.width, box.height / img.size.height)
+        let w = img.size.width * ratio
+        let hh = img.size.height * ratio
+        let r = NSRect(x: box.midX - w / 2, y: box.midY - hh / 2, width: w, height: hh)
+        NSGraphicsContext.current?.imageInterpolation = .high
+        img.draw(in: r, from: .zero, operation: .sourceOver, fraction: 1)
+    }
+
+    private func drawWave() {
+        let area = waveRect
+        let midY = area.midY
+        let gap = area.width / CGFloat(columns)
+        let barW = max(3, gap * 0.42)
+        let radius = barW / 2
+
+        var values = levels
+        var tint = waveColor
+        switch phase {
+        case .thinking:
+            tint = accentColor
+            values = (0..<columns).map { i in
+                let t = Double(i) * 0.42 - Double(frameIndex) * 0.16
+                return Float(0.18 + 0.45 * (0.5 + 0.5 * sin(t)))
+            }
+        case .transcribing:
+            tint = accentColor
+            values = levels.map { $0 * 0.55 }
+        case .idle, .error:
+            values = levels.map { _ in 0.05 }
+        default:
+            break
         }
-        let tint = drawing ? waveColor : NSColor.white.withAlphaComponent(pencilHover ? 0.95 : 0.66)
-        guard let icon = PillView.symbol("pencil", size: 13, color: tint) else { return }
+
+        for c in 0..<columns {
+            let a = CGFloat(max(0, min(1, values[c])))
+            let cx = area.minX + gap * (CGFloat(c) + 0.5)
+            let bh = max(barW, 6 + a * 34)
+            let r = NSRect(x: cx - barW / 2, y: midY - bh / 2, width: barW, height: bh)
+            let alpha: CGFloat = phase == .idle ? 0.22 : (0.35 + a * 0.65)
+            tint.withAlphaComponent(alpha).setFill()
+            NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius).fill()
+        }
+    }
+
+    private func drawControls() {
+        for control in Control.allCases where control != .avatar {
+            let r = rect(control)
+            if hovered == control || pressed == control {
+                NSColor.white.withAlphaComponent(pressed == control ? 0.16 : 0.08).setFill()
+                NSBezierPath(ovalIn: r.insetBy(dx: 2, dy: 2)).fill()
+            }
+            switch control {
+            case .stop:
+                let side: CGFloat = 10
+                let sq = NSRect(x: r.midX - side / 2, y: r.midY - side / 2, width: side, height: side)
+                NSColor.white.withAlphaComponent(hovered == control ? 0.95 : 0.7).setFill()
+                NSBezierPath(roundedRect: sq, xRadius: 2.5, yRadius: 2.5).fill()
+            case .mic:
+                let name = phase == .listening ? "mic.fill" : "mic"
+                let tint = phase == .listening ? waveColor : NSColor.white.withAlphaComponent(0.6)
+                drawSymbol(name, in: r, color: tint)
+            case .pencil:
+                let tint = drawing ? waveColor : NSColor.white.withAlphaComponent(0.6)
+                drawSymbol("pencil", in: r, color: tint)
+            case .gear:
+                drawSymbol("gearshape", in: r, color: NSColor.white.withAlphaComponent(0.6))
+            case .expand:
+                drawSymbol("chevron.up", in: r, color: NSColor.white.withAlphaComponent(0.6))
+            case .close:
+                drawSymbol("xmark", in: r, color: NSColor.white.withAlphaComponent(0.6))
+            case .avatar:
+                break
+            }
+        }
+    }
+
+    private func drawSymbol(_ name: String, in r: NSRect, color: NSColor) {
+        guard let icon = PillView.symbol(name, size: 13, color: color) else { return }
         let s = icon.size
         icon.draw(in: NSRect(x: r.midX - s.width / 2, y: r.midY - s.height / 2,
                              width: s.width, height: s.height))
@@ -119,82 +252,18 @@ final class PillView: NSView {
         return out
     }
 
-    private func drawAvatar() {
-        let side: CGFloat = 36
-        let rect = NSRect(x: 12, y: (baseSize.height - side) / 2, width: side, height: side)
-        guard let img = avatar else { return }
-        NSGraphicsContext.saveGraphicsState()
-        let circle = NSBezierPath(ovalIn: rect)
-        circle.addClip()
-        NSColor(calibratedWhite: 0.12, alpha: 1).setFill()
-        circle.fill()
+    // MARK: ratón
 
-        let src = img.size
-        let scale = max(rect.width / src.width, rect.height / src.height)
-        let w = src.width * scale, hh = src.height * scale
-        let drawRect = NSRect(x: rect.midX - w / 2, y: rect.midY - hh / 2, width: w, height: hh)
-        NSGraphicsContext.current?.imageInterpolation = .high
-        img.draw(in: drawRect, from: .zero, operation: .sourceOver, fraction: 1)
-        NSGraphicsContext.restoreGraphicsState()
-
-        NSColor.white.withAlphaComponent(0.18).setStroke()
-        let ring = NSBezierPath(ovalIn: rect.insetBy(dx: 0.5, dy: 0.5))
-        ring.lineWidth = 1
-        ring.stroke()
+    private func control(at p: NSPoint) -> Control? {
+        Control.allCases.first { rect($0).contains(p) }
     }
-
-    private func drawMatrix() {
-        let left: CGFloat = 58
-        let right = baseSize.width - 86
-        let width = right - left
-        guard width > 20 else { return }
-        let colGap = width / CGFloat(columns)
-        let rowGap: CGFloat = 6.4
-        let midY = baseSize.height / 2
-        let radius: CGFloat = 1.9
-
-        var tint = waveColor
-        var values = levels
-
-        switch phase {
-        case .thinking:
-            tint = accentColor
-            values = (0..<columns).map { i in
-                let t = Double(i) * 0.42 - Double(frameIndex) * 0.16
-                return Float(0.10 + 0.42 * (0.5 + 0.5 * sin(t)))
-            }
-        case .transcribing:
-            tint = accentColor
-            values = levels.map { $0 * 0.55 }
-        case .listening:
-            tint = waveColor
-        case .speaking:
-            tint = waveColor
-        case .idle, .error:
-            values = levels.map { $0 * 0.3 }
-        }
-
-        for c in 0..<columns {
-            let a = CGFloat(max(0, min(1, values[c])))
-            let cx = left + colGap * (CGFloat(c) + 0.5)
-            for r in 0..<rows {
-                let distance = abs(CGFloat(r) - CGFloat(rows - 1) / 2) / (CGFloat(rows - 1) / 2)
-                let lit = max(0, a - distance * 0.85)
-                let alpha = 0.10 + lit * 0.92
-                let rr = radius * (0.75 + 0.35 * lit)
-                let cy = midY + (CGFloat(r) - CGFloat(rows - 1) / 2) * rowGap
-                tint.withAlphaComponent(alpha).setFill()
-                NSBezierPath(ovalIn: NSRect(x: cx - rr, y: cy - rr, width: rr * 2, height: rr * 2)).fill()
-            }
-        }
-    }
-
-    // MARK: arrastre
 
     override func mouseDown(with event: NSEvent) {
         let point = basePoint(event)
-        if pencilRect.contains(point) {
-            pencilPressed = true
+        downPoint = point
+        moved = false
+        if let c = control(at: point) {
+            pressed = c
             needsDisplay = true
             return
         }
@@ -202,29 +271,57 @@ final class PillView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard !pencilPressed, let start = dragStart, let win = window else { return }
+        guard pressed == nil, let start = dragStart, let win = window else { return }
         let now = NSEvent.mouseLocation
+        moved = true
         win.setFrameOrigin(NSPoint(x: win.frame.origin.x + (now.x - start.x),
                                    y: win.frame.origin.y + (now.y - start.y)))
         dragStart = now
     }
 
     override func mouseUp(with event: NSEvent) {
-        if pencilPressed {
-            pencilPressed = false
+        let point = basePoint(event)
+        defer {
+            pressed = nil
+            dragStart = nil
+            downPoint = nil
             needsDisplay = true
-            if pencilRect.contains(basePoint(event)) {
-                onPencil?()
+        }
+        if let c = pressed {
+            guard rect(c).contains(point) else { return }
+            switch c {
+            case .avatar, .gear: onGear?()
+            case .mic: onMic?()
+            case .stop: onStop?()
+            case .pencil: onPencil?()
+            case .expand: onExpand?()
+            case .close: onClose?()
             }
             return
         }
-        dragStart = nil
-        onDragEnd?(window?.frame.origin ?? .zero)
+        if !moved {
+            // Solo la onda (el hueco del texto) abre la superficie; el resto arrastra.
+            if waveRect.contains(point) { onTap?() }
+        } else {
+            if let win = window {
+                let frame = win.frame
+                let mouse = NSEvent.mouseLocation
+                let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }
+                    ?? NSScreen.main
+                if let vis = screen?.visibleFrame {
+                    var o = frame.origin
+                    o.x = min(max(o.x, vis.minX + 8), vis.maxX - frame.width - 8)
+                    o.y = min(max(o.y, vis.minY + 8), vis.maxY - frame.height - 8)
+                    win.setFrameOrigin(o)
+                }
+                onDragEnd?(win.frame.origin)
+            }
+        }
     }
 
     override func resetCursorRects() {
-        addCursorRect(scaled(pencilRect), cursor: .pointingHand)
-        addCursorRect(bounds, cursor: .openHand)
+        for c in Control.allCases { addCursorRect(scaled(rect(c)), cursor: .pointingHand) }
+        addCursorRect(scaled(waveRect), cursor: .pointingHand)
     }
 
     override func updateTrackingAreas() {
@@ -238,9 +335,12 @@ final class PillView: NSView {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        let ph = pencilRect.contains(basePoint(event))
-        if ph != pencilHover {
-            pencilHover = ph
+        let p = basePoint(event)
+        let h = control(at: p)
+        let w = h == nil && waveRect.contains(p)
+        if h != hovered || w != hoverWave {
+            hovered = h
+            hoverWave = w
             needsDisplay = true
         }
     }
@@ -248,8 +348,9 @@ final class PillView: NSView {
     override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
 
     override func mouseExited(with event: NSEvent) {
-        if pencilHover {
-            pencilHover = false
+        if hovered != nil || hoverWave {
+            hovered = nil
+            hoverWave = false
             needsDisplay = true
         }
     }
@@ -265,20 +366,19 @@ final class PillController {
     private let blurView = NSVisualEffectView()
     let view = PillView()
     private var timer: Timer?
-    private var followTimer: Timer?
     private var previewTimer: Timer?
     private var envelope: VoiceEnvelope?
     private var envIndex = 0
     private var currentPhase: Phase = .idle
 
-    private let base = NSSize(width: 322, height: 62)
+    private let base = NSSize(width: 600, height: 88)
     private var scale: CGFloat = 1
     var size: NSSize {
         NSSize(width: (base.width * scale).rounded(), height: (base.height * scale).rounded())
     }
 
     init() {
-        let s0 = NSSize(width: 322, height: 62)
+        let s0 = NSSize(width: 600, height: 88)
         window = PillPanel(contentRect: NSRect(origin: .zero, size: s0),
                            styleMask: [.borderless, .nonactivatingPanel],
                            backing: .buffered, defer: false)
@@ -295,7 +395,7 @@ final class PillController {
         blurView.blendingMode = .behindWindow
         blurView.state = .active
         blurView.wantsLayer = true
-        blurView.layer?.cornerRadius = s0.height / 2
+        blurView.layer?.cornerRadius = 26
         blurView.layer?.masksToBounds = true
         blurView.autoresizingMask = [.width, .height]
 
@@ -320,22 +420,33 @@ final class PillController {
             .appendingPathComponent("assets/\(name)")
     }
 
+    private func avatarImage(_ cfg: Config) -> NSImage? {
+        if !cfg.avatar.isEmpty, let img = NSImage(contentsOfFile: cfg.avatar),
+           img.size.width > 0 {
+            return img
+        }
+        return NSImage(contentsOf: assetURL("avatar.png"))
+    }
+
     func apply(_ cfg: Config, userColor: NSColor, agentColor: NSColor) {
         style(cfg, userColor: userColor, agentColor: agentColor)
         // Un cambio de ajustes a mitad de respuesta no devuelve la onda al color de escucha.
         if currentPhase == .speaking { view.waveColor = agentColor }
         resize(cfg)
-        if cfg.position == "follow" && currentPhase != .idle { startFollow(cfg) } else { stopFollow() }
     }
 
     /// Fondo, escala y desenfoque. No toca el alfa de la ventana: así solo cambia el fondo.
     private func style(_ cfg: Config, userColor: NSColor, agentColor: NSColor) {
         view.waveColor = userColor
         view.accentColor = agentColor
+        view.borderColor = NSColor(hexString: cfg.colorBorder) ?? userColor
+        view.borderAlpha = CGFloat(cfg.borderEnabled ? max(0, min(1, cfg.borderAlpha)) : 0)
+        view.avatar = avatarImage(cfg)
         view.scale = CGFloat(max(0.6, min(1.5, cfg.scale)))
         view.backgroundAlpha = cfg.transparent ? CGFloat(max(0.05, min(1, cfg.opacity))) : 1
-        blurView.isHidden = !cfg.transparent
-        blurView.alphaValue = CGFloat(max(0, min(1, cfg.blurRadius / 40)))
+        // El cristal es la base, igual que en la superficie; el ajuste solo lo hace tan transparente como se pida.
+        blurView.isHidden = false
+        blurView.alphaValue = cfg.transparent ? CGFloat(max(0, min(1, cfg.blurRadius / 40))) : 1
     }
 
     private func resize(_ cfg: Config) {
@@ -346,7 +457,7 @@ final class PillController {
             f.size = s
             window.setFrame(f, display: true)
         }
-        blurView.layer?.cornerRadius = s.height / 2
+        blurView.layer?.cornerRadius = 26
     }
 
     func present(_ phase: Phase, cfg: Config, userColor: NSColor, agentColor: NSColor,
@@ -373,7 +484,6 @@ final class PillController {
             ctx.duration = 0.14
             window.animator().alphaValue = 1
         }
-        if cfg.position == "follow" { startFollow(cfg) } else { stopFollow() }
         startTimer()
     }
 
@@ -411,7 +521,6 @@ final class PillController {
         previewTimer = nil
         currentPhase = .idle
         stopTimer()
-        stopFollow()
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.22
             window.animator().alphaValue = 0
@@ -436,44 +545,51 @@ final class PillController {
                 let origin = NSPoint(x: cfg.freeX, y: cfg.freeY)
                 let screen = screenFor(NSPoint(x: cfg.freeX + size.width / 2, y: cfg.freeY + size.height / 2))
                 if let vis = screen?.visibleFrame, vis.intersects(NSRect(origin: origin, size: size)) {
-                    window.setFrameOrigin(origin)
+                    // Se recuerda la posición, pero nunca dentro de la barra de menús.
+                    let x = min(max(origin.x, vis.minX + 8), vis.maxX - size.width - 8)
+                    let y = min(max(origin.y, vis.minY + 8), vis.maxY - size.height - 8)
+                    window.setFrameOrigin(NSPoint(x: x, y: y))
                     return
                 }
             }
-            placeNearCursor()
-        case "corner":
+            placeCenter()
+        case "topLeft", "top", "topRight", "left", "center", "right",
+             "bottomLeft", "bottom", "bottomRight":
             guard let vis = NSScreen.main?.visibleFrame else { return }
-            window.setFrameOrigin(NSPoint(x: vis.midX - size.width / 2, y: vis.minY + 24))
+            window.setFrameOrigin(anchored(cfg.position, vis))
         default:
-            placeNearCursor()
+            placeCenter()
         }
     }
 
-    private func placeNearCursor() {
-        let mouse = NSEvent.mouseLocation
-        guard let vis = screenFor(mouse)?.visibleFrame else { return }
-        var x = mouse.x + 18
-        var y = mouse.y - size.height - 18
-        if x + size.width > vis.maxX { x = mouse.x - size.width - 18 }
-        if y < vis.minY + 8 { y = mouse.y + 18 }
-        x = max(vis.minX + 8, min(x, vis.maxX - size.width - 8))
-        y = max(vis.minY + 8, min(y, vis.maxY - size.height - 8))
-        window.setFrameOrigin(NSPoint(x: x, y: y))
+    /// Sin posición libre guardada, el centro de la pantalla.
+    private func placeCenter() {
+        guard let vis = NSScreen.main?.visibleFrame else { return }
+        window.setFrameOrigin(anchored("center", vis))
     }
 
-    private func startFollow(_ cfg: Config) {
-        guard followTimer == nil, currentPhase != .idle, cfg.position == "follow" else { return }
-        let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
-            guard let self, self.currentPhase != .idle else { return }
-            self.placeNearCursor()
+    /// Posiciones fijas de la cuadrícula de ajustes, con margen en los bordes.
+    private func anchored(_ position: String, _ vis: NSRect) -> NSPoint {
+        let mx: CGFloat = 28
+        let my: CGFloat = 32
+        let p = position
+        let left = vis.minX + mx
+        let right = vis.maxX - size.width - mx
+        let centerX = vis.midX - size.width / 2
+        let bottom = vis.minY + my
+        let top = vis.maxY - size.height - my
+        let middleY = vis.midY - size.height / 2
+        switch p {
+        case "topLeft": return NSPoint(x: left, y: top)
+        case "top": return NSPoint(x: centerX, y: top)
+        case "topRight": return NSPoint(x: right, y: top)
+        case "left": return NSPoint(x: left, y: middleY)
+        case "center": return NSPoint(x: centerX, y: middleY)
+        case "right": return NSPoint(x: right, y: middleY)
+        case "bottomLeft": return NSPoint(x: left, y: bottom)
+        case "bottomRight": return NSPoint(x: right, y: bottom)
+        default: return NSPoint(x: centerX, y: bottom)
         }
-        RunLoop.main.add(t, forMode: .common)
-        followTimer = t
-    }
-
-    private func stopFollow() {
-        followTimer?.invalidate()
-        followTimer = nil
     }
 
     private func startTimer() {

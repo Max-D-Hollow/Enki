@@ -9,7 +9,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -O -swift-version 5 \
   -o "$APP/Contents/MacOS/enki" \
   "$ROOT"/src/*.swift \
-  -framework AppKit -framework AVFoundation -framework CoreGraphics -framework ApplicationServices
+  -framework AppKit -framework AVFoundation -framework CoreGraphics -framework ApplicationServices \
+  -framework SwiftUI -framework Quartz
 
 cp "$ROOT/src/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/assets/avatar.png" "$APP/Contents/Resources/avatar.png"
