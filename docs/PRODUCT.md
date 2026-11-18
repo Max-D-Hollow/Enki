@@ -61,5 +61,5 @@ La sesión de voz se crea una vez y se reutiliza. Se renueva sola cada `refreshD
 - El atajo `⌃fn` depende de Accesibilidad; los monitores de teclado no ven eventos si la app no tiene el permiso.
 - El modo voz está pensado para respuestas de una o dos frases: el prompt lo pide y `say` corta a 320 caracteres.
 - Si whisper no está o falta el modelo, el turno falla con un mensaje, no hay alternativa en la nube.
-- La app es `.accessory`: no tiene icono en el Dock, solo en la barra de menús (`◇` en reposo, `◉` ocupada).
+- La app es `.accessory`: no tiene icono en el Dock, solo en la barra de menús (`◇` en reposo, `◉` ocupada). El menú de esa barra reúne Invocar, Ajustes…, Lápiz y Salir.
 - Los ajustes actuales viven fuera de la app (mod de Herdr). Es el hueco principal del producto.

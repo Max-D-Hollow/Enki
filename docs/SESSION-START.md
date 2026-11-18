@@ -14,12 +14,15 @@ Lee, en este orden: `README.md`, `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `doc
 
 Reglas del proyecto: cambios pequeños y verificados; compilar con `./build.sh` antes de dar algo por hecho; nada de dependencias nuevas si el sistema ya lo resuelve; la estética manda (negro cálido, hueso, rojo usuario / verde agente, una sola superficie). No tocar Herdr.
 
-Antes de empezar, confirma conmigo estas decisiones:
+Decisiones ya tomadas (no volver a preguntarlas):
 
-1. ¿Los ajustes van en una ventana normal, en un panel flotante o en una pestaña de la propia píldora?
-2. ¿La app sigue siendo solo de barra de menús (`.accessory`) o quieres icono en el Dock?
-3. ¿Mantenemos `hc` como destino opcional o lo quitamos del todo?
-4. ¿El siguiente hito es solo la UI de ajustes o también empaquetado (icono, firma, login item)?
+1. Los ajustes viven **dentro de la píldora**, que se expande; también se abren desde **Ajustes…** en el menú de la barra.
+2. La app se queda como agente de barra de menús (`.accessory`), sin Dock.
+3. `hc` se mantiene como destino opcional; si no está, el destino desaparece sin errores.
+4. El menú de la barra: **Invocar (⌃fn)**, **Ajustes…**, **Lápiz**, **Salir**.
+5. Dirección futura: la píldora expandida puede convertirse en un campo tipo Spotlight para escribir o dictar órdenes.
+
+Sigue abierto: tamaño máximo de la píldora expandida, scroll interno y comportamiento del teclado.
 
 ---
 

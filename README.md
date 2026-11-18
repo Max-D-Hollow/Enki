@@ -7,7 +7,7 @@ Este repositorio es **el proyecto independiente**. Hasta noviembre de 2026 la ap
 ## Estado
 
 - **Funciona en macOS** con la app compilada: dictado (whisper), cerebro (OpenCode), voz (`say`), destinos, lápiz y señalización en pantalla.
-- **Pendiente de independizar del todo:** los ajustes todavía son un mod de Herdr. El siguiente paso del proyecto es llevar esa UI dentro de la app (ver `docs/ROADMAP.md`).
+- **Pendiente:** los ajustes aún no tienen interfaz propia (el panel era el mod retirado). El siguiente paso es llevarlos a la píldora, con acceso también desde el menú de la barra (ver `docs/ROADMAP.md`).
 - Sin Xcode project: `swiftc` + `build.sh`, un solo proceso AppKit.
 
 ## Compilar y ejecutar

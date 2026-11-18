@@ -78,9 +78,12 @@ Tipografía: SF Pro del sistema; 12–13 px para texto, 10–11 para etiquetas, 
 
 `design/preview.html` reproduce la píldora y los ajustes con la paleta y las medidas de arriba. Sirve para discutir la interfaz en el navegador sin compilar; **no es la app** y no comparte código con ella.
 
-## Lo que hay que decidir al independizarla
+## Decisiones de superficie (2026-11-18)
 
-- ¿La píldora sigue siendo la superficie principal, con los ajustes en una ventana propia (panel flotante o ventana normal)?
-- ¿La app deja de ser `.accessory` y aparece en el Dock, o se queda solo en la barra de menús?
-- ¿El lápiz y la señalización son parte del producto base o un extra?
-- ¿La barra de menús necesita más que Invocar / Lápiz / Salir (idioma, voz, destinos recientes)?
+- **Los ajustes viven dentro de la píldora.** Al pulsar el engranaje, la cápsula se expande a un panel con las mismas secciones; no hay ventana aparte. La transición dura lo mismo que aparecer (140–200 ms) y se cierra con Esc o al aplicar.
+- **El menú de la barra abre los mismos ajustes.** El icono `◇` despliega: **Invocar** (`⌃fn`), **Ajustes…**, **Lápiz** y **Salir**. Un solo estado, dos puertas.
+- **La app se queda en la barra de menús** (`.accessory`), sin icono en el Dock.
+- **El lápiz y la señalización son producto base**, no un extra.
+- **Dirección futura:** la píldora puede crecer a un campo de entrada tipo Spotlight (escribir o dictar una orden sin hablar), reutilizando la misma superficie expandida.
+
+Lo que sigue abierto: tamaño máximo de la píldora expandida, si lleva scroll propio, y cómo se comporta con el teclado (foco, Tab, Esc).

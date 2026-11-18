@@ -2,11 +2,13 @@
 
 Orden pensado para que cada paso deje la app usable. No es una lista de deseos: los tres primeros son lo que separa «proyecto» de «producto».
 
-## 1. Ajustes dentro de la app (bloqueante)
+## 1. Ajustes dentro de la píldora (bloqueante)
 
-Hoy la única UI de ajustes era el mod retirado; sin él, `config.json` se edita a mano. Portar las cinco secciones a una ventana propia:
+Hoy la única UI de ajustes era el mod retirado; sin él, `config.json` se edita a mano. Portar las cinco secciones a la propia píldora:
 
-- [ ] Ventana de preferencias (540×880 o el tamaño que pida el diseño) en AppKit o SwiftUI.
+- [ ] Expansión de la cápsula (322×62 → panel) con transición corta, cierre con Esc y clic fuera.
+- [ ] Entrada **Ajustes…** en el menú de la barra que abre/cierra la misma superficie.
+- [ ] Altura máxima y scroll si no cabe; foco de teclado y Tab entre controles.
 - [ ] Colores con campo hex y muestras; validación antes de guardar.
 - [ ] Píldora: tamaño, transparencia, opacidad, desenfoque y posición, con vista previa real (reutilizar `PillController.preview`).
 - [ ] Sesión: días de retención y botón de renovar (`brain.rotateSession`).

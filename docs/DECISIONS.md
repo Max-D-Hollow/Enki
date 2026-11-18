@@ -56,4 +56,6 @@ Registro de lo que se decidió y por qué. Si algo cambia, se reescribe la entra
 
 ## Separación de Herdr (2026-11-18)
 
-La app pasa a ser un proyecto independiente. Se retiran `invocacion` e `invocacion-ajustes` de Herdr para evitar conflictos y se conservan en `reference/herdr-mods/`. La app mantiene `SIGUSR1`, `SIGUSR2`, `state.json` y `command.txt` como API local, pero ninguna interfaz vive ya en Herdr. La prioridad inmediata es llevar los ajustes dentro de la app.
+La app pasa a ser un proyecto independiente. Se retiran `invocacion` e `invocacion-ajustes` de Herdr para evitar conflictos y se conservan en `reference/herdr-mods/`. La app mantiene `SIGUSR1`, `SIGUSR2`, `state.json` y `command.txt` como API local, pero ninguna interfaz vive ya en Herdr.
+
+Superficie decidida: **los ajustes viven dentro de la píldora** (se expande al pulsar el engranaje) y también se abren desde **Ajustes…** en el menú de la barra, junto a Invocar, Lápiz y Salir. La app sigue siendo `.accessory`, sin Dock. El lápiz es producto base. Dirección futura: un campo tipo Spotlight dentro de la píldora para escribir o dictar órdenes.
