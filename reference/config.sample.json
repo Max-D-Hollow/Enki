@@ -1,0 +1,20 @@
+{
+  "markerSeconds": 3,
+  "freeY": 1003,
+  "freeX": 766,
+  "colorAgent": "#35E07A",
+  "transparent": true,
+  "silenceSeconds": 10,
+  "position": "free",
+  "model": "models/ggml-small-q5_1.bin",
+  "blurRadius": 10,
+  "maxSeconds": 300,
+  "voice": "",
+  "opacity": 0.2,
+  "rate": 190,
+  "colorUser": "#FF2D2D",
+  "language": "es",
+  "refreshDays": 7,
+  "scale": 1,
+  "markerPreset": "ringLabel"
+}

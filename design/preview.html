@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invocación — referencia de interfaz</title>
+<style>
+  :root{
+    --bg:#0b0b0c; --panel:#0e0e0f; --raise:#161617;
+    --fg:#f2f0eb; --muted:rgba(242,240,235,.55); --dim:rgba(242,240,235,.34);
+    --line:rgba(255,255,255,.10); --line-soft:rgba(255,255,255,.06);
+    --user:#ff2d2d; --agent:#35e07a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--fg);
+    font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  body{padding:56px 32px 72px;max-width:1100px;margin:0 auto}
+
+  .eyebrow{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim)}
+  h1{font-size:34px;line-height:1.1;letter-spacing:-.02em;font-weight:600;margin:10px 0 12px}
+  .lead{max-width:62ch;color:var(--muted);margin:0}
+  .note{color:var(--dim);font-size:11.5px;margin-top:14px}
+
+  section{margin-top:64px}
+  h2{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);
+    font-weight:600;margin:0 0 20px;padding-bottom:10px;border-bottom:1px solid var(--line-soft)}
+
+  /* ---------- píldora ---------- */
+  .pill-rows{display:grid;gap:26px}
+  .pill-row{display:grid;grid-template-columns:150px 1fr;gap:24px;align-items:center}
+  .pill-meta{display:flex;flex-direction:column;gap:3px}
+  .pill-meta b{font-size:12px;font-weight:600}
+  .pill-meta span{font-size:10.5px;color:var(--dim)}
+
+  .pill{position:relative;width:322px;height:62px;border-radius:31px;
+    background:rgba(255,255,255,.06);border:1px solid var(--line);
+    backdrop-filter:blur(10px);display:flex;align-items:center;overflow:hidden}
+  .pill.err{border-color:rgba(255,45,45,.9)}
+  .avatar{position:absolute;left:12px;top:13px;width:36px;height:36px;border-radius:50%;
+    background:#1e1e1f;border:1px solid rgba(255,255,255,.18);overflow:hidden;flex:none}
+  .avatar img{width:100%;height:100%;object-fit:cover;display:block}
+  canvas{position:absolute;left:0;top:0;width:322px;height:62px}
+  .pencil{position:absolute;right:16px;top:16px;width:30px;height:30px;border-radius:50%;
+    display:grid;place-items:center;color:rgba(255,255,255,.66)}
+  .pencil svg{width:14px;height:14px}
+
+  /* ---------- ajustes ---------- */
+  .settings{width:540px;background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.55)}
+  .settings-head{display:flex;align-items:baseline;justify-content:space-between;
+    padding:18px 22px 14px;border-bottom:1px solid var(--line-soft)}
+  .settings-head h3{margin:0;font-size:13px;font-weight:600;letter-spacing:.01em}
+  .settings-head span{font-size:10.5px;color:var(--dim)}
+  .settings-body{padding:6px 22px 18px}
+  .group{padding:16px 0;border-bottom:1px solid var(--line-soft)}
+  .group:last-child{border-bottom:0}
+  .group h4{margin:0 0 12px;font-size:12px;font-weight:600}
+  .field{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:10px 0}
+  .field > label{font-size:11.5px;color:var(--muted);flex:none}
+  .stack{display:flex;flex-direction:column;gap:8px}
+  .swatches{display:flex;gap:6px}
+  .swatch{width:16px;height:16px;border-radius:50%;border:1px solid var(--line)}
+  .swatch.on{outline:1px solid var(--fg);outline-offset:2px}
+  .hex{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);
+    border:1px solid var(--line);border-radius:6px;padding:4px 8px;min-width:78px;text-align:center}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:210px;height:14px;background:transparent}
+  input[type=range]::-webkit-slider-runnable-track{height:2px;background:rgba(255,255,255,.16);border-radius:2px}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;margin-top:-4.5px;
+    border-radius:50%;background:var(--fg);box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+  .val{width:52px;text-align:right;font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+  .seg button{appearance:none;background:transparent;border:0;color:var(--muted);
+    font:11.5px inherit;padding:5px 12px;cursor:default}
+  .seg button + button{border-left:1px solid var(--line)}
+  .seg button.on{background:rgba(255,255,255,.08);color:var(--fg)}
+  .select{border:1px solid var(--line);border-radius:7px;padding:5px 10px;
+    font-size:11.5px;color:var(--fg);display:flex;gap:10px;align-items:center;min-width:210px;justify-content:space-between}
+  .select span{color:var(--dim);font-size:10px}
+  .settings-foot{display:flex;justify-content:flex-end;gap:8px;padding:14px 22px;
+    border-top:1px solid var(--line-soft);background:rgba(255,255,255,.012)}
+  .btn{font:11.5px inherit;padding:6px 14px;border-radius:7px;border:1px solid var(--line);
+    background:transparent;color:var(--muted)}
+  .btn.primary{background:var(--fg);color:#0b0b0c;border-color:transparent;font-weight:600}
+
+  footer{margin-top:64px;padding-top:18px;border-top:1px solid var(--line-soft);
+    color:var(--dim);font-size:11px;max-width:70ch}
+
+  @media (prefers-reduced-motion: reduce){ canvas{display:none} .pill .still{position:absolute;inset:0} }
+  @media (max-width:720px){
+    body{padding:36px 18px}
+    .pill-row{grid-template-columns:1fr;gap:10px}
+    .settings{width:100%;max-width:540px}
+  }
+</style>
+</head>
+<body>
+
+<div class="eyebrow">Invocación · referencia de interfaz</div>
+<h1>La píldora</h1>
+<p class="lead">Una sola superficie: aparece donde está el cursor, escucha, piensa, habla y se apaga. Rojo es tuyo, verde es del agente; el resto es negro cálido y hueso.</p>
+<p class="note">Página estática de referencia. No es la app ni comparte código con ella. Las medidas son las reales: 322 × 62 px, 26 columnas × 7 filas, avatar de 36 px.</p>
+
+<section>
+  <h2>Estados</h2>
+  <div class="pill-rows">
+    <div class="pill-row">
+      <div class="pill-meta"><b>Escuchando</b><span>nivel real del micrófono</span></div>
+      <div class="pill" data-state="listening"><div class="avatar"><img src="../assets/avatar.png" alt=""></div><canvas width="644" height="124"></canvas><div class="pencil">✎</div></div>
+    </div>
+    <div class="pill-row">
+      <div class="pill-meta"><b>Transcribiendo</b><span>onda atenuada al 55 %</span></div>
+      <div class="pill" data-state="transcribing"><div class="avatar"><img src="../assets/avatar.png" alt=""></div><canvas width="644" height="124"></canvas><div class="pencil">✎</div></div>
+    </div>
+    <div class="pill-row">
+      <div class="pill-meta"><b>Pensando</b><span>senoide en bucle</span></div>
+      <div class="pill" data-state="thinking"><div class="avatar"><img src="../assets/avatar.png" alt=""></div><canvas width="644" height="124"></canvas><div class="pencil">✎</div></div>
+    </div>
+    <div class="pill-row">
+      <div class="pill-meta"><b>Hablando</b><span>envolvente de la voz</span></div>
+      <div class="pill" data-state="speaking"><div class="avatar"><img src="../assets/avatar.png" alt=""></div><canvas width="644" height="124"></canvas><div class="pencil">✎</div></div>
+    </div>
+    <div class="pill-row">
+      <div class="pill-meta"><b>Error</b><span>borde rojo, 1,8 s</span></div>
+      <div class="pill err" data-state="error"><div class="avatar"><img src="../assets/avatar.png" alt=""></div><canvas width="644" height="124"></canvas><div class="pencil">✎</div></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Ajustes</h2>
+  <div class="settings">
+    <div class="settings-head"><h3>Invocación</h3><span>⌘,</span></div>
+    <div class="settings-body">
+
+      <div class="group">
+        <h4>Colores</h4>
+        <div class="field"><label>Tu voz</label>
+          <div class="swatches">
+            <i class="swatch on" style="background:#ff2d2d"></i><i class="swatch" style="background:#ff7a45"></i>
+            <i class="swatch" style="background:#ff2d95"></i><i class="swatch" style="background:#c77dff"></i>
+            <i class="swatch" style="background:#ffd166"></i><i class="swatch" style="background:#fff"></i>
+          </div><div class="hex">#FF2D2D</div>
+        </div>
+        <div class="field"><label>Agente</label>
+          <div class="swatches">
+            <i class="swatch on" style="background:#35e07a"></i><i class="swatch" style="background:#2dd4bf"></i>
+            <i class="swatch" style="background:#4da3ff"></i><i class="swatch" style="background:#a0e7ff"></i>
+            <i class="swatch" style="background:#b7f26d"></i><i class="swatch" style="background:#fff"></i>
+          </div><div class="hex">#35E07A</div>
+        </div>
+      </div>
+
+      <div class="group">
+        <h4>Píldora</h4>
+        <div class="field"><label>Tamaño</label><input type="range" min="60" max="150" value="100"><div class="val">100 %</div></div>
+        <div class="field"><label>Opacidad</label><input type="range" min="5" max="100" value="20"><div class="val">20 %</div></div>
+        <div class="field"><label>Desenfoque</label><input type="range" min="0" max="40" value="10"><div class="val">10</div></div>
+        <div class="field"><label>Posición</label>
+          <div class="seg"><button>Cursor</button><button>Seguir</button><button>Esquina</button><button class="on">Libre</button></div>
+        </div>
+      </div>
+
+      <div class="group">
+        <h4>Sesión</h4>
+        <div class="field"><label>Renovar cada</label><input type="range" min="1" max="30" value="7"><div class="val">7 d</div></div>
+      </div>
+
+      <div class="group">
+        <h4>Voz</h4>
+        <div class="field"><label>Idioma</label>
+          <div class="seg"><button class="on">Castellano</button><button>Català</button><button>English</button></div>
+        </div>
+        <div class="field"><label>Voz</label><div class="select">Automática · Mónica <span>▾</span></div></div>
+        <div class="field"><label>Ritmo</label><input type="range" min="120" max="280" value="190"><div class="val">190</div></div>
+      </div>
+
+    </div>
+    <div class="settings-foot"><button class="btn">Revertir</button><button class="btn primary">Aplicar</button></div>
+  </div>
+</section>
+
+<footer>El fondo translúcido y el desenfoque solo afectan a la cápsula; el avatar, la onda y el lápiz van siempre a plena opacidad. En reposo no se dibuja nada: el icono de la barra de menús es toda la presencia.</footer>
+
+<script>
+(() => {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const COLS = 26, ROWS = 7;
+
+  function draw(canvas, state, t) {
+    const ctx = canvas.getContext('2d');
+    const w = 322, h = 62, scale = 2;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const left = 58, right = w - 86, width = right - left;
+    const colGap = width / COLS, rowGap = 6.4, midY = h / 2, radius = 1.9;
+    const user = 'rgba(255,45,45,', agent = 'rgba(53,224,122,';
+    const tint = state === 'listening' || state === 'error' ? user : agent;
+
+    for (let c = 0; c < COLS; c++) {
+      let a;
+      switch (state) {
+        case 'listening':
+          a = .18 + .82 * Math.abs(Math.sin(c * .55 + t * 3.1) * Math.sin(c * .21 - t * 1.7));
+          break;
+        case 'transcribing':
+          a = (.16 + .4 * Math.abs(Math.sin(c * .5 + t)) ) * .55;
+          break;
+        case 'thinking':
+          a = .12 + .42 * (.5 + .5 * Math.sin(c * .42 - t * 4));
+          break;
+        case 'speaking':
+          a = .2 + .8 * Math.abs(Math.sin(c * .62 + t * 2.4) * Math.cos(c * .17 + t * 1.1));
+          break;
+        default:
+          a = .06;
+      }
+      const cx = left + colGap * (c + .5);
+      for (let r = 0; r < ROWS; r++) {
+        const dist = Math.abs(r - (ROWS - 1) / 2) / ((ROWS - 1) / 2);
+        const lit = Math.max(0, a - dist * .85);
+        const alpha = .10 + lit * .92;
+        const rr = radius * (.75 + .35 * lit);
+        const cy = midY + (r - (ROWS - 1) / 2) * rowGap;
+        ctx.fillStyle = tint + alpha + ')';
+        ctx.beginPath();
+        ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  const pills = [...document.querySelectorAll('.pill')].map(el => ({
+    el, canvas: el.querySelector('canvas'), state: el.dataset.state
+  }));
+
+  if (reduced) {
+    pills.forEach(p => draw(p.canvas, p.state, 1.2));
+    return;
+  }
+
+  const start = performance.now();
+  (function frame(now) {
+    const t = (now - start) / 1000;
+    pills.forEach(p => draw(p.canvas, p.state, t));
+    requestAnimationFrame(frame);
+  })(start);
+})();
+</script>
+</body>
+</html>

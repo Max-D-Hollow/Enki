@@ -1,0 +1,59 @@
+# Invocación
+
+App nativa de macOS para hablar con tus agentes: pulsas `⌃fn`, hablas, y la respuesta vuelve en voz mientras una píldora flotante muestra el estado.
+
+Este repositorio es **el proyecto independiente**. Hasta noviembre de 2026 la app vivía dentro de Herdr (los mods `invocacion` e `invocacion-ajustes` dibujaban el bloque y los ajustes); ahora la app es autosuficiente y Herdr ya no la contiene. La integración antigua queda en `reference/herdr-mods/` solo como referencia histórica.
+
+## Estado
+
+- **Funciona en macOS** con la app compilada: dictado (whisper), cerebro (OpenCode), voz (`say`), destinos, lápiz y señalización en pantalla.
+- **Pendiente de independizar del todo:** los ajustes todavía son un mod de Herdr. El siguiente paso del proyecto es llevar esa UI dentro de la app (ver `docs/ROADMAP.md`).
+- Sin Xcode project: `swiftc` + `build.sh`, un solo proceso AppKit.
+
+## Compilar y ejecutar
+
+```bash
+./build.sh            # → bin/Invocacion.app
+open bin/Invocacion.app
+```
+
+Dependencias en el PATH (o en las rutas de reserva de `src/Audio.swift`):
+
+| Herramienta | Para qué | Sin ella |
+|---|---|---|
+| `whisper-cli` | transcribir | no hay dictado |
+| modelo whisper | `~/Library/Application Support/Invocacion/models/ggml-small-q5_1.bin` | error «Falta el modelo» |
+| `sox` | remuestrear a 16 kHz | whisper recibe el WAV nativo (funciona, peor) |
+| `opencode` | cerebro y sesiones | solo quedan los destinos de agente |
+| `hc` | enviar a agentes de Herdr | ese destino desaparece |
+| `say` | voz | no habla |
+
+Permisos de macOS: **micrófono**, **Accesibilidad** (atajo `⌃fn`) y **Grabación de pantalla** (lápiz y `screencapture`). El atajo global se instala al arrancar; si falta Accesibilidad, la app la pide y reintenta cada 2 s.
+
+## Dónde vive lo tuyo
+
+`~/Library/Application Support/Invocacion/`
+
+```
+data/config.json     ajustes
+data/state.json      fase actual (lo leían los mods de Herdr)
+data/voices.json     inventario de voces del sistema (nombre, idioma, género)
+data/preview.json    vista previa de los sliders
+data/session.json    sesión de OpenCode del modo voz
+data/marks/          capturas del lápiz
+logs/invocacion.log  registro
+models/              modelos whisper
+```
+
+## Documentación
+
+| Documento | Qué cuenta |
+|---|---|
+| `docs/PRODUCT.md` | Qué es, el bucle completo, estados y límites. |
+| `docs/ARCHITECTURE.md` | Procesos, archivos, ajustes, señales y compilación. |
+| `docs/DESIGN.md` | Paleta, geometría de la píldora, jerarquía de ajustes. |
+| `docs/INTEGRATION-HERDR.md` | Qué hacía Herdr y cómo se desacopla (histórico). |
+| `docs/DECISIONS.md` | Decisiones tomadas y por qué. |
+| `docs/ROADMAP.md` | Qué falta para la app independiente. |
+| `docs/SESSION-START.md` | Briefing para empezar una sesión nueva. |
+| `design/preview.html` | Referencia visual estática (píldora y ajustes). |
