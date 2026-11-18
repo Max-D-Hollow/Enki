@@ -21,7 +21,7 @@ struct Config {
     var freeX = 0.0                  // 0 = sin posición guardada
     var freeY = 0.0
 
-    // Sesión de invocación
+    // Sesión de Enki
     var refreshDays = 7              // 1 – 30 días
 
     // Señalización (fija; ya no se ajusta)
@@ -78,9 +78,9 @@ struct Paths {
     let root: URL
 
     init() {
-        // Ruta estable y compartible: ~/Library/Application Support/Invocacion
+        // Ruta estable y compartible: ~/Library/Application Support/Enki
         root = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Invocacion")
+            .appendingPathComponent("Library/Application Support/Enki")
     }
 
     /// Dónde vivían los datos antes (junto al bundle). Solo para migrar una vez.
@@ -102,14 +102,23 @@ struct Paths {
     var marks: URL { data.appendingPathComponent("marks") }
     var commandFile: URL { data.appendingPathComponent("command.txt") }
     var tmp: URL { data.appendingPathComponent("tmp") }
-    var logFile: URL { logs.appendingPathComponent("invocacion.log") }
+    var logFile: URL { logs.appendingPathComponent("enki.log") }
 
     func ensure() {
         let fm = FileManager.default
+        migrateRootIfNeeded(fm)
         for d in [data, logs, tmp] {
             try? fm.createDirectory(at: d, withIntermediateDirectories: true)
         }
         migrateIfNeeded(fm)
+    }
+
+    /// Rebranding: la carpeta de datos de «Invocación» pasa a «Enki» una sola vez.
+    private func migrateRootIfNeeded(_ fm: FileManager) {
+        guard !fm.fileExists(atPath: root.path) else { return }
+        let old = root.deletingLastPathComponent().appendingPathComponent("Invocacion")
+        guard fm.fileExists(atPath: old.path) else { return }
+        try? fm.moveItem(at: old, to: root)
     }
 
     /// Primera ejecución en la ruta nueva: trae el config de la instalación antigua.

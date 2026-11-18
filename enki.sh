@@ -2,18 +2,17 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-APP="$ROOT/bin/Invocacion.app"
+APP="$ROOT/bin/Enki.app"
 
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 swiftc -O -swift-version 5 \
-  -o "$APP/Contents/MacOS/invocacion" \
+  -o "$APP/Contents/MacOS/enki" \
   "$ROOT"/src/*.swift \
   -framework AppKit -framework AVFoundation -framework CoreGraphics -framework ApplicationServices
 
 cp "$ROOT/src/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/assets/avatar.png" "$APP/Contents/Resources/avatar.png"
-cp "$ROOT/assets/title.png" "$APP/Contents/Resources/title.png"
 
 # Firma ad-hoc con requisito por identificador: si el requisito fuese el cdhash
 # (lo que hace `codesign -s -` por defecto), macOS invalidaría el permiso de
@@ -22,4 +21,9 @@ codesign --force --deep --sign - \
   --requirements '=designated => identifier "dev.maxasum.invocacion"' \
   "$APP" >/dev/null 2>&1 || true
 
-echo "built $APP"
+# Recompilar no reinicia nada: si ya corre, se cierra para abrir el binario nuevo.
+# El patrón no depende de la ruta: sobrevive a mover el proyecto de carpeta.
+pkill -f '/Enki.app/Contents/MacOS/enki' 2>/dev/null || true
+sleep 0.4
+open "$APP"
+echo "built & opened $APP"

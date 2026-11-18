@@ -41,7 +41,7 @@ final class HotkeyMonitor {
 
 enum Transcribe {
     static func run(wav: URL, model: URL, tmp: URL, language: String) -> Result<String, Error> {
-        guard let whisper = Tools.whisper else { return .failure(NSError(domain: "invocacion", code: 1)) }
+        guard let whisper = Tools.whisper else { return .failure(NSError(domain: "enki", code: 1)) }
         var source = wav
         if let sox = Tools.sox {
             let sixteen = tmp.appendingPathComponent("16k.wav")
@@ -110,7 +110,7 @@ final class Brain {
         if let id = currentSessionID() { return id }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: opencode)
-        p.arguments = ["run", "--format", "json", "--title", "Invocación", "Hola"]
+        p.arguments = ["run", "--format", "json", "--title", "Enki", "Hola"]
         p.currentDirectoryURL = URL(fileURLWithPath: NSHomeDirectory())
         p.environment = env
         let out = Pipe()
@@ -175,7 +175,7 @@ final class Brain {
         }
 
         guard let opencode = Tools.opencode else {
-            completion(.failure(NSError(domain: "invocacion", code: 2)))
+            completion(.failure(NSError(domain: "enki", code: 2)))
             return
         }
 
@@ -186,7 +186,7 @@ final class Brain {
 
         switch destination {
         case .own:
-            // En la base de datos de siempre: así la sesión de invocación aparece en su lista.
+            // En la base de datos de siempre: así la sesión de Enki aparece en su lista.
             if let id = sessionID(in: env, opencode: opencode) { args += ["--session", id] }
         case .session(let id, let directory, _):
             // Sesión del usuario: sin aislar, y en la carpeta de su proyecto.
@@ -222,7 +222,7 @@ final class Brain {
             let reply = stream.finish()
             DispatchQueue.main.async {
                 if reply.isEmpty {
-                    completion(.failure(NSError(domain: "invocacion", code: 3)))
+                    completion(.failure(NSError(domain: "enki", code: 3)))
                 } else {
                     completion(.success(reply))
                 }
@@ -781,7 +781,7 @@ final class App: NSObject, NSApplicationDelegate {
         brain.rotateSession { [weak self] id in
             guard let self else { return }
             self.rotating = false
-            Log.write(id == nil ? "refresco de sesión: error" : "sesión de invocación renovada")
+            Log.write(id == nil ? "refresco de sesión: error" : "sesión de Enki renovada")
             self.lastTranscript = ""
             self.lastReply = ""
             StateDoc.save(self.paths, phase: "idle")
@@ -937,7 +937,6 @@ extension NSColor {
     }
 }
 
-FileHandle.standardError.write("DBG top-level ok\n".data(using: .utf8)!)
 let app = NSApplication.shared
 let delegate = App()
 app.delegate = delegate

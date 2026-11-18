@@ -28,7 +28,7 @@ Registro de lo que se decidió y por qué. Si algo cambia, se reescribe la entra
 
 ## Cerebro y sesión
 
-**Sesión propia, creada con un `run` normal.** Con `--session <id nuevo>`, OpenCode no hereda el contexto de la cuenta y el modelo gratuito responde 429. La app crea la sesión con `opencode run --format json --title Invocación "Hola"`, guarda el id en `voice-session.txt` y lo reutiliza.
+**Sesión propia, creada con un `run` normal.** Con `--session <id nuevo>`, OpenCode no hereda el contexto de la cuenta y el modelo gratuito responde 429. La app crea la sesión con `opencode run --format json --title Enki "Hola"`, guarda el id en `voice-session.txt` y lo reutiliza.
 
 **Sesiones del usuario sin aislar.** Para los destinos de sesión se quita `XDG_DATA_HOME` del entorno y se ejecuta en la carpeta del proyecto, para que la respuesta tenga el contexto real.
 
@@ -57,5 +57,7 @@ Registro de lo que se decidió y por qué. Si algo cambia, se reescribe la entra
 ## Separación de Herdr (2026-11-18)
 
 La app pasa a ser un proyecto independiente. Se retiran `invocacion` e `invocacion-ajustes` de Herdr para evitar conflictos y se conservan en `reference/herdr-mods/`. La app mantiene `SIGUSR1`, `SIGUSR2`, `state.json` y `command.txt` como API local, pero ninguna interfaz vive ya en Herdr.
+
+Rebautizada como **Enki** (2026-11-18): nombre visible, bundle `Enki.app`, ejecutable `enki` y carpeta de datos `Application Support/Enki` (se migra sola la antigua `Invocacion`). El identificador técnico sigue siendo `dev.maxasum.invocacion` para no invalidar los permisos de macOS; cambiarlo obliga a volver a concederlos.
 
 Superficie decidida: **los ajustes viven dentro de la píldora** (se expande al pulsar el engranaje) y también se abren desde **Ajustes…** en el menú de la barra, junto a Invocar, Lápiz y Salir. La app sigue siendo `.accessory`, sin Dock. El lápiz es producto base. Dirección futura: un campo tipo Spotlight dentro de la píldora para escribir o dictar órdenes.

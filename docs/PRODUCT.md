@@ -2,7 +2,7 @@
 
 ## Qué es
 
-Invocación es un asistente de voz de escritorio. No es un chat con ventana: es una **píldora** que aparece cuando la llamas, escucha, piensa y contesta en voz alta, y desaparece. El teclado no hace falta en ningún momento.
+Enki es un asistente de voz de escritorio. No es un chat con ventana: es una **píldora** que aparece cuando la llamas, escucha, piensa y contesta en voz alta, y desaparece. El teclado no hace falta en ningún momento.
 
 El nombre viene de eso: invocas al agente, no lo abres.
 
@@ -31,7 +31,7 @@ El rojo es tuyo y el verde es del agente. Se cambian en ajustes.
 
 ## Destinos
 
-Cuando hablas sin dibujar, la petición va a **su propia sesión de OpenCode** (la que aparece en tu lista como «Invocación»). Si has dibujado sobre la pantalla, antes de pensar pregunta **a dónde** va:
+Cuando hablas sin dibujar, la petición va a **su propia sesión de OpenCode** (la que aparece en tu lista como «Enki»). Si has dibujado sobre la pantalla, antes de pensar pregunta **a dónde** va:
 
 - **K3N0S · esta sesión** — la sesión privada del modo voz.
 - **Sesiones de OpenCode** — las últimas 8 del usuario, con su carpeta; la respuesta se genera en ese proyecto.

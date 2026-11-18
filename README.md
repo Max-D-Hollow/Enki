@@ -1,4 +1,4 @@
-# Invocación
+# Enki
 
 App nativa de macOS para hablar con tus agentes: pulsas `⌃fn`, hablas, y la respuesta vuelve en voz mientras una píldora flotante muestra el estado.
 
@@ -8,13 +8,13 @@ Este repositorio es **el proyecto independiente**. Hasta noviembre de 2026 la ap
 
 - **Funciona en macOS** con la app compilada: dictado (whisper), cerebro (OpenCode), voz (`say`), destinos, lápiz y señalización en pantalla.
 - **Pendiente:** los ajustes aún no tienen interfaz propia (el panel era el mod retirado). El siguiente paso es llevarlos a la píldora, con acceso también desde el menú de la barra (ver `docs/ROADMAP.md`).
-- Sin Xcode project: `swiftc` + `build.sh`, un solo proceso AppKit.
+- Sin Xcode project: `swiftc` + `enki.sh`, un solo proceso AppKit.
 
 ## Compilar y ejecutar
 
 ```bash
-./build.sh            # → bin/Invocacion.app
-open bin/Invocacion.app
+./enki.sh                 # compila y abre bin/Enki.app
+open bin/Enki.app   # solo abrir, sin recompilar
 ```
 
 Dependencias en el PATH (o en las rutas de reserva de `src/Audio.swift`):
@@ -22,7 +22,7 @@ Dependencias en el PATH (o en las rutas de reserva de `src/Audio.swift`):
 | Herramienta | Para qué | Sin ella |
 |---|---|---|
 | `whisper-cli` | transcribir | no hay dictado |
-| modelo whisper | `~/Library/Application Support/Invocacion/models/ggml-small-q5_1.bin` | error «Falta el modelo» |
+| modelo whisper | `~/Library/Application Support/Enki/models/ggml-small-q5_1.bin` | error «Falta el modelo» |
 | `sox` | remuestrear a 16 kHz | whisper recibe el WAV nativo (funciona, peor) |
 | `opencode` | cerebro y sesiones | solo quedan los destinos de agente |
 | `hc` | enviar a agentes de Herdr | ese destino desaparece |
@@ -32,7 +32,7 @@ Permisos de macOS: **micrófono**, **Accesibilidad** (atajo `⌃fn`) y **Grabaci
 
 ## Dónde vive lo tuyo
 
-`~/Library/Application Support/Invocacion/`
+`~/Library/Application Support/Enki/`
 
 ```
 data/config.json     ajustes
@@ -41,7 +41,7 @@ data/voices.json     inventario de voces del sistema (nombre, idioma, género)
 data/preview.json    vista previa de los sliders
 data/session.json    sesión de OpenCode del modo voz
 data/marks/          capturas del lápiz
-logs/invocacion.log  registro
+logs/enki.log  registro
 models/              modelos whisper
 ```
 

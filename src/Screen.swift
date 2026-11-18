@@ -139,7 +139,7 @@ enum Locator {
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }
             ?? NSScreen.main ?? NSScreen.screens[0]
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("invocacion-locate.png")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("enki-locate.png")
         guard let image = Capture.screen(screen, to: url) else { return nil }
         defer { try? FileManager.default.removeItem(at: url) }
 
@@ -369,7 +369,7 @@ final class PencilOverlay {
         }
         // Respaldo si el sistema no deja capturar directamente: apartar la capa un instante.
         window.orderOut(nil)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("invocacion-backdrop.png")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("enki-backdrop.png")
         let img = Capture.screen(screen, to: url)
         window.orderFrontRegardless()
         var rect = CGRect(origin: .zero, size: img?.size ?? .zero)

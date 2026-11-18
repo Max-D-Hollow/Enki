@@ -21,7 +21,7 @@ Decisión pendiente: ventana normal vs panel flotante; ¿la app deja de ser `.ac
 ## 2. Desacoplar Herdr del todo
 
 - [ ] Sacar `hc` de `Destination.agents()` detrás de un adaptador opcional (`AgentBridge`): si no existe, el destino no aparece y no hay errores en el log.
-- [ ] Sustituir `pkill -USR1` como forma de invocar por algo propio: URL scheme `invocacion://toggle` o CLI.
+- [ ] Sustituir `pkill -USR1` como forma de invocar por algo propio: URL scheme `enki://toggle` o CLI.
 - [ ] Decidir si `state.json` y `command.txt` siguen siendo API pública o se vuelven internos.
 
 ## 3. Arranque y presencia

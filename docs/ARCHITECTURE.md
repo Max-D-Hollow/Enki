@@ -89,11 +89,11 @@ El fichero se consume por stamp cada segundo, junto con la config. Un comando de
 ## Datos
 
 ```
-~/Library/Application Support/Invocacion/
+~/Library/Application Support/Enki/
   data/config.json  state.json  voices.json  preview.json
   data/session.json  voice-session.txt  voice-session-created.txt
   data/marks/  data/tmp/
-  logs/invocacion.log
+  logs/enki.log
   models/
 ```
 
@@ -104,15 +104,15 @@ Al arrancar se borran las marcas de un turno anterior que no se cerró.
 ## Compilación
 
 ```bash
-swiftc -O -swift-version 5 -o bin/Invocacion.app/Contents/MacOS/invocacion src/*.swift \
+swiftc -O -swift-version 5 -o bin/Enki.app/Contents/MacOS/enki src/*.swift \
   -framework AppKit -framework AVFoundation -framework CoreGraphics -framework ApplicationServices
 ```
 
-`build.sh` copia `Info.plist` y los assets, y firma ad-hoc con un **requisito designado por identificador**:
+`enki.sh` copia `Info.plist` y los assets, y firma ad-hoc con un **requisito designado por identificador**:
 
 ```bash
 codesign --force --deep --sign - \
-  --requirements '=designated => identifier "dev.maxasum.invocacion"' bin/Invocacion.app
+  --requirements '=designated => identifier "dev.maxasum.invocacion"' bin/Enki.app
 ```
 
 Sin eso, cada recompilación invalida el permiso de Grabación de pantalla (macOS firma por cdhash) y lo vuelve a pedir en bucle. Es el detalle más fácil de romper al empaquetar.
