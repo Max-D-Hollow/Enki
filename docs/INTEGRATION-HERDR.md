@@ -1,5 +1,7 @@
 # Integración con Herdr (histórico)
 
+> Documento histórico. Entonces la app se llamaba **Invocación**; desde el 18 de noviembre de 2026 es **Enki**. Los nombres, rutas y mods que aparecen aquí son los de aquella integración.
+
 Hasta el 18 de noviembre de 2026, Invocación se veía y se configuraba **dentro de Herdr**, con dos mods. La app ya era independiente por dentro; los mods eran la interfaz y el lanzador. Se han retirado para que el proyecto no dependa de Herdr. Este documento conserva el contrato por si algún día se quiere reconectar.
 
 ## Qué hacía cada mod

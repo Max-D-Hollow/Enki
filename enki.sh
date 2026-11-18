@@ -25,5 +25,6 @@ codesign --force --deep --sign - \
 # El patrón no depende de la ruta: sobrevive a mover el proyecto de carpeta.
 pkill -f '/Enki.app/Contents/MacOS/enki' 2>/dev/null || true
 sleep 0.4
-open "$APP"
+# Lanzada desde una terminal de OpenCode heredaría su sesión y creería estar anidada.
+env -u OPENCODE -u OPENCODE_SESSION_ID -u OPENCODE_TERMINAL -u AI_AGENT open "$APP"
 echo "built & opened $APP"
