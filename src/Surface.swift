@@ -25,6 +25,8 @@ final class SurfaceModel: ObservableObject {
     @Published var draft = Config()
     @Published var focus = false
     @Published var launcher = false
+    /// El lápiz está dibujando: enciende su icono en la cabecera de voz.
+    @Published var drawing = false
     @Published var showConfirm = false
     @Published var previewURL: URL?
     @Published var notice = ""
@@ -49,6 +51,7 @@ final class SurfaceModel: ObservableObject {
 
     var onSubmit: ((String, URL?) -> Void)?
     var onMic: (() -> Void)?
+    var onPencil: (() -> Void)?
     var onStop: (() -> Void)?
     var onClose: (() -> Void)?
     var onOpen: ((URL) -> Void)?
@@ -649,6 +652,11 @@ struct SurfaceView: View {
                        tip: m.phase == .listening ? "Terminar de escuchar" : "Hablar",
                        active: m.phase == .listening, tint: accent) { m.onMic?() }
             IconButton("square.fill", tip: "Abortar y cerrar") { m.stop() }
+            if m.mode == .voice {
+                IconButton("pencil",
+                           tip: m.drawing ? "Lápiz: soltar el ratón" : "Dibujar en pantalla",
+                           active: m.drawing, tint: accent) { m.onPencil?() }
+            }
             IconButton("gearshape",
                        tip: m.mode == .settings ? "Volver" : "Ajustes",
                        active: m.mode == .settings, tint: accent) {

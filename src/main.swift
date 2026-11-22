@@ -600,6 +600,9 @@ final class App: NSObject, NSApplicationDelegate {
                 self.startListening()
             }
         }
+        m.onPencil = { [weak self] in
+            self?.toggleDraw()
+        }
         m.onStop = { [weak self] in
             self?.stopAll()
         }
@@ -711,7 +714,6 @@ final class App: NSObject, NSApplicationDelegate {
             fail("No puedo abrir el micrófono")
             return
         }
-        play("Tink")
         lastTranscript = ""
         lastReply = ""
         setPhase(.listening)
@@ -754,7 +756,6 @@ final class App: NSObject, NSApplicationDelegate {
             fail("No he grabado nada")
             return
         }
-        play("Pop")
         setPhase(.transcribing)
 
         let model = paths.modelURL(config)
@@ -904,6 +905,7 @@ final class App: NSObject, NSApplicationDelegate {
         case .idle:
             // El dibujo pertenece al turno: al terminar, se va con él.
             pencil.reset()
+            surface.model.drawing = false
             // Un turno sin respuesta no deja una píldora vacía en pantalla.
             let m = surface.model
             if surface.shown, m.mode == .voice, m.answer.isEmpty, m.transcript.isEmpty {
@@ -1056,9 +1058,11 @@ final class App: NSObject, NSApplicationDelegate {
         guard phase == .listening || phase == .transcribing else { return }
         if pencil.isInteractive {
             pencil.pause()
+            surface.model.drawing = false
             Log.write("lápiz: cursor libre")
         } else {
             pencil.begin()
+            surface.model.drawing = true
             Log.write("lápiz: dibujando")
         }
     }

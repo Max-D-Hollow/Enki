@@ -54,7 +54,7 @@ Contenido:
 - **Adjuntar contexto.** Si la fila seleccionada es un archivo, Enter en «Preguntar a Enki» lo manda como adjunto.
 - **Vista previa.** QuickLook a la derecha del resultado seleccionado, también cuando el turno vino por voz y la respuesta menciona una ruta existente.
 - **Alto automático.** Crece justo lo que pide el contenido, hasta un máximo de pantalla, y luego hace scroll. Sin huecos vacíos: el pie solo aparece cuando hay resultados.
-- **Controles.** Micrófono, cuadrado (aborta y cierra) y engranaje. No hay aspa.
+- **Controles.** Micrófono, cuadrado (aborta y cierra) y engranaje; en voz también el lápiz, entre el cuadrado y el engranaje, que se enciende mientras dibuja. No hay aspa.
 - **Cierre.** Esc, el cuadrado o un clic fuera. Con el lápiz dibujando, el clic fuera no cierra.
 - **Ajustes** con el engranaje o el avatar: apariencia (cristal, opacidad, desenfoque, borde y halo, posición libre o presets), voz (idioma, lista, ritmo, probar), sesión (nombre, historial, retención, borrar), permisos con estado y atajo a Ajustes del Sistema, y autonomía. Todo se aplica a la misma píldora.
 

@@ -82,7 +82,7 @@ Superficie decidida: **los ajustes viven dentro de la píldora** (se expande al 
 
 **Posición libre se recuerda y se recorta.** Arrastrar guarda `freeX/freeY`; al colocar y al soltar se limita al `visibleFrame`, para que la píldora no quede bajo la barra de menús.
 
-**Una piel para los tres modos.** Radio 26, cristal oscuro, avatar, lupa, micrófono, cuadrado y engranaje con los mismos márgenes. En voz, la onda ocupa el hueco del campo; también es la zona de arrastre. En texto se arrastra desde la lupa. En ajustes, desde la cabecera.
+**Una piel para los tres modos.** Radio 26, cristal oscuro, avatar, lupa, micrófono, cuadrado y engranaje con los mismos márgenes. En voz, la onda ocupa el hueco del campo; también es la zona de arrastre, y el lápiz vuelve a su sitio entre el cuadrado y el engranaje, encendiéndose mientras dibuja. En texto se arrastra desde la lupa. En ajustes, desde la cabecera.
 
 **Borde y halo configurables, separados de la onda.** `colorBorder`, `borderEnabled` y `borderAlpha` afectan a toda la píldora. Apagarlos no oculta el aviso de error, que sigue siendo rojo.
 
