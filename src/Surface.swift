@@ -8,10 +8,12 @@ import CoreGraphics
 // MARK: - Estado de la superficie
 
 enum SurfaceMode: String {
-    case search, settings
+    case voice, search, settings
 }
 
 final class SurfaceModel: ObservableObject {
+    static let columns = 26
+
     @Published var mode: SurfaceMode = .search
     @Published var query = ""
     @Published var results: [SearchResult] = []
@@ -21,17 +23,26 @@ final class SurfaceModel: ObservableObject {
     @Published var currentSentence = ""
     @Published var phase: Phase = .idle
     @Published var draft = Config()
-    @Published var expanded = false
     @Published var focus = false
     @Published var launcher = false
     @Published var showConfirm = false
     @Published var previewURL: URL?
     @Published var notice = ""
     @Published var settingsTab = 0
+    /// Onda única: niveles del micrófono y pulso de animación.
+    @Published var levels = [Float](repeating: 0.05, count: SurfaceModel.columns)
+    @Published var waveTick = 0
+    /// Alturas medidas por la vista: el panel crece justo lo que pide el contenido.
+    @Published var answerHeight: CGFloat = 0
     /// El turno en curso es una confirmación: su resultado no vuelve a preguntar.
     var awaitingConfirm = false
     /// Último archivo elegido: se adjunta al preguntar aunque la fila activa sea «Preguntar».
     var attachment: URL?
+    /// Modo al que vuelve el engranaje cuando se cierran los ajustes.
+    var backMode: SurfaceMode = .search
+    var envelope: VoiceEnvelope?
+    private var envIndex = 0
+    private var waveTimer: Timer?
 
     let search = SearchManager()
     @Published var cfg = Config()
@@ -44,8 +55,9 @@ final class SurfaceModel: ObservableObject {
     var onApply: ((Config) -> Void)?
     var onClearHistory: (() -> Void)?
     var onAvatarFile: ((URL) -> Void)?
-    var onPreview: ((Config) -> Void)?
     var onTestVoice: ((String, Double) -> Void)?
+    var onWaveTap: (() -> Void)?
+    var onDragEnd: (() -> Void)?
 
     init() {
         search.onResults = { [weak self] incoming in
@@ -64,8 +76,26 @@ final class SurfaceModel: ObservableObject {
                 self.selected = min(self.selected, max(0, rows.count - 1))
             }
             self.updatePreview()
-            self.expanded = true
         }
+    }
+
+    /// La piel que se pinta: en ajustes manda el borrador, para ver los cambios al instante.
+    var active: Config { mode == .settings ? draft : cfg }
+
+    var answerVisible: Bool {
+        !answer.isEmpty || !transcript.isEmpty || showConfirm || !notice.isEmpty
+            || phase == .thinking
+    }
+
+    var footerVisible: Bool {
+        mode == .search && (launcher || !results.isEmpty)
+    }
+
+    /// Alto exacto de la lista: filas de 44, separación de 2 y margen de 8 arriba y abajo.
+    var listBoxHeight: CGFloat {
+        let n = results.count
+        guard n > 0 else { return 0 }
+        return CGFloat(n) * 44 + CGFloat(n - 1) * 2 + 16
     }
 
     func open(_ mode: SurfaceMode, cfg: Config) {
@@ -83,8 +113,7 @@ final class SurfaceModel: ObservableObject {
         showConfirm = false
         previewURL = nil
         notice = ""
-        expanded = mode == .settings
-        focus = true
+        focus = mode == .search
     }
 
     func searchNow() {
@@ -93,9 +122,98 @@ final class SurfaceModel: ObservableObject {
         search.search(query)
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             results = []
-            expanded = mode == .settings
             updatePreview()
         }
+    }
+
+    // MARK: modos de la píldora única
+
+    /// Turno de voz nuevo: la píldora vuelve a su forma compacta y escucha.
+    func prepareVoiceTurn() {
+        mode = .voice
+        search.reset()
+        query = ""
+        results = []
+        selected = 0
+        answer = ""
+        transcript = ""
+        currentSentence = ""
+        previewURL = nil
+        launcher = false
+        showConfirm = false
+        notice = ""
+        focus = false
+    }
+
+    /// Clic en la onda: se sigue en la misma píldora, ya con el campo de texto.
+    func enterText(clearQuery: Bool = true) {
+        mode = .search
+        if clearQuery {
+            query = ""
+            results = []
+            selected = 0
+            previewURL = nil
+        }
+        launcher = false
+        focus = true
+    }
+
+    func showSettings() {
+        if mode != .settings { backMode = mode }
+        draft = cfg
+        mode = .settings
+        focus = false
+        notice = ""
+    }
+
+    func leaveSettings() {
+        mode = backMode
+        focus = mode == .search
+    }
+
+    // MARK: onda
+
+    func setPhase(_ p: Phase) {
+        phase = p
+        switch p {
+        case .listening, .speaking, .thinking, .transcribing:
+            startWave()
+        case .idle, .error:
+            stopWave()
+            for i in levels.indices { levels[i] = 0.05 }
+        }
+    }
+
+    func push(_ level: Float) {
+        levels.removeFirst()
+        levels.append(max(0, min(1, level)))
+    }
+
+    func speech(_ env: VoiceEnvelope) {
+        envelope = env
+        envIndex = 0
+        setPhase(.speaking)
+    }
+
+    private func startWave() {
+        guard waveTimer == nil else { return }
+        let t = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.waveTick &+= 1
+            guard self.phase == .speaking, let env = self.envelope, !env.values.isEmpty else { return }
+            let v = self.envIndex < env.values.count ? env.values[self.envIndex] : 0.03
+            self.envIndex += 1
+            self.push(v)
+        }
+        RunLoop.main.add(t, forMode: .common)
+        waveTimer = t
+    }
+
+    private func stopWave() {
+        waveTimer?.invalidate()
+        waveTimer = nil
+        envelope = nil
+        envIndex = 0
     }
 
     var selectedResult: SearchResult? {
@@ -134,7 +252,6 @@ final class SurfaceModel: ObservableObject {
         showConfirm = false
         awaitingConfirm = false
         phase = .thinking
-        expanded = true
         onSubmit?(q, file)
     }
 
@@ -171,7 +288,6 @@ final class SurfaceModel: ObservableObject {
         answer = ""
         currentSentence = ""
         phase = .thinking
-        expanded = true
         awaitingConfirm = true
         onSubmit?("Sí, adelante. Ejecuta exactamente lo que acabas de proponer.", nil)
     }
@@ -260,6 +376,113 @@ private func avatarImage(_ path: String) -> NSImage? {
     return NSImage(named: "avatar")
 }
 
+// MARK: - Onda y arrastre de la cabecera
+
+private struct AnswerHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+/// La misma onda de la antigua píldora, ahora dentro de la superficie.
+private struct Waveform: View {
+    let levels: [Float]
+    let phase: Phase
+    let tick: Int
+    let user: Color
+    let agent: Color
+
+    private var columns: Int { SurfaceModel.columns }
+
+    var body: some View {
+        Canvas { ctx, size in
+            let gap = size.width / CGFloat(columns)
+            let barW = max(3, gap * 0.42)
+            let midY = size.height / 2
+            var values = levels.count == columns ? levels
+                : [Float](repeating: 0.05, count: columns)
+            var tint = user
+            var flat = false
+            switch phase {
+            case .speaking:
+                tint = agent
+            case .thinking:
+                tint = agent
+                values = (0..<columns).map { i in
+                    let t = Double(i) * 0.42 - Double(tick) * 0.16
+                    return Float(0.18 + 0.45 * (0.5 + 0.5 * sin(t)))
+                }
+            case .transcribing:
+                tint = agent
+                values = values.map { $0 * 0.55 }
+            case .idle, .error:
+                flat = true
+                values = values.map { _ in 0.05 }
+                if phase == .error { tint = .red }
+            case .listening:
+                break
+            }
+            for c in 0..<columns {
+                let a = CGFloat(max(0, min(1, values[c])))
+                let h = max(barW, 6 + a * 34)
+                let r = CGRect(x: gap * (CGFloat(c) + 0.5) - barW / 2,
+                               y: midY - h / 2, width: barW, height: h)
+                let alpha: CGFloat = flat ? 0.22 : (0.35 + a * 0.65)
+                ctx.fill(Path(roundedRect: r, cornerRadius: barW / 2),
+                         with: .color(tint.opacity(alpha)))
+            }
+        }
+    }
+}
+
+/// Zona de arrastre de la cabecera: mueve la ventana y, si no se movió, hace clic.
+private struct HeaderDrag: NSViewRepresentable {
+    var onClick: (() -> Void)?
+    var onEnd: (() -> Void)?
+
+    func makeNSView(context: Context) -> DragView {
+        let v = DragView()
+        v.onClick = onClick
+        v.onEnd = onEnd
+        return v
+    }
+
+    func updateNSView(_ v: DragView, context: Context) {
+        v.onClick = onClick
+        v.onEnd = onEnd
+    }
+
+    final class DragView: NSView {
+        var onClick: (() -> Void)?
+        var onEnd: (() -> Void)?
+        private var start: NSPoint?
+        private var moved = false
+
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func mouseDown(with event: NSEvent) {
+            start = NSEvent.mouseLocation
+            moved = false
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let s = start, let w = window else { return }
+            let now = NSEvent.mouseLocation
+            if !moved, hypot(now.x - s.x, now.y - s.y) < 2 { return }
+            moved = true
+            w.setFrameOrigin(NSPoint(x: w.frame.origin.x + now.x - s.x,
+                                     y: w.frame.origin.y + now.y - s.y))
+            start = now
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            defer { start = nil; moved = false }
+            if moved { onEnd?() } else { onClick?() }
+        }
+    }
+}
+
 // MARK: - Campo de texto con teclas
 
 struct KeyField: NSViewRepresentable {
@@ -332,7 +555,7 @@ struct SurfaceView: View {
     @ObservedObject var m: SurfaceModel
 
     /// En ajustes manda el borrador: lo que tocas se ve al instante en esta superficie.
-    private var skin: Config { m.mode == .settings ? m.draft : m.cfg }
+    private var skin: Config { m.active }
     private var accent: Color { Color(nsColor: nsHex(skin.colorUser)) }
     private var borderTint: Color { Color(nsColor: nsHex(skin.colorBorder)) }
     private var borderOpacity: Double { skin.borderEnabled ? skin.borderAlpha : 0 }
@@ -366,21 +589,42 @@ struct SurfaceView: View {
         .padding(14)
         .shadow(color: borderTint.opacity(0.25 * borderOpacity), radius: 22)
         .tint(accent)
+        .onPreferenceChange(AnswerHeightKey.self) { h in
+            DispatchQueue.main.async { m.answerHeight = h }
+        }
         .onExitCommand { m.close() }
     }
 
     private var header: some View {
         HStack(spacing: 14) {
-            AvatarView(path: skin.avatar) { m.mode = .settings }
+            AvatarView(path: skin.avatar) {
+                m.mode == .settings ? m.leaveSettings() : m.showSettings()
+            }
             if m.mode == .settings {
-                Text("Ajustes")
-                    .font(.system(size: 19, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.9))
-                Spacer()
+                HStack {
+                    Text("Ajustes")
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.9))
+                    Spacer()
+                }
+                .frame(height: 76)
+                .overlay(HeaderDrag(onEnd: { m.onDragEnd?() }))
+            } else if m.mode == .voice {
+                // La onda ocupa el hueco del texto: es la misma píldora, sin campo.
+                Waveform(levels: m.levels, phase: m.phase, tick: m.waveTick,
+                         user: Color(nsColor: nsHex(skin.colorUser)),
+                         agent: Color(nsColor: nsHex(skin.colorAgent)))
+                    .frame(height: 44)
+                    .overlay(HeaderDrag(onClick: { m.onWaveTap?() },
+                                        onEnd: { m.onDragEnd?() }))
+                    .help("Cambiar a texto")
             } else {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(.white.opacity(0.35))
+                    .frame(width: 24, height: 44)
+                    .overlay(HeaderDrag(onEnd: { m.onDragEnd?() }))
+                    .help("Arrastra para mover la píldora")
                 KeyField(text: $m.query, focus: m.focus,
                          placeholder: "¿En qué puedo ayudarte?",
                          textColor: .white,
@@ -401,18 +645,22 @@ struct SurfaceView: View {
 
     private var controls: some View {
         HStack(spacing: 6) {
-            IconButton("mic", tip: "Hablar") { m.onMic?() }
+            IconButton(m.phase == .listening ? "mic.fill" : "mic",
+                       tip: m.phase == .listening ? "Terminar de escuchar" : "Hablar",
+                       active: m.phase == .listening, tint: accent) { m.onMic?() }
             IconButton("square.fill", tip: "Abortar y cerrar") { m.stop() }
-            IconButton("gearshape", tip: "Ajustes") { m.mode = .settings }
-            IconButton("chevron.up", tip: "Buscar") { m.mode = .search }
-            IconButton("xmark", tip: "Cerrar") { m.close() }
+            IconButton("gearshape",
+                       tip: m.mode == .settings ? "Volver" : "Ajustes",
+                       active: m.mode == .settings, tint: accent) {
+                m.mode == .settings ? m.leaveSettings() : m.showSettings()
+            }
         }
     }
 
     private var resultsArea: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                if m.phase != .idle || !m.answer.isEmpty {
+                if m.answerVisible {
                     answerCard
                 }
                 if m.launcher {
@@ -420,7 +668,9 @@ struct SurfaceView: View {
                 } else {
                     resultList
                 }
-                footer
+                if m.footerVisible {
+                    footer
+                }
             }
             if m.previewURL != nil {
                 Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1)
@@ -433,7 +683,7 @@ struct SurfaceView: View {
     private var resultList: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 2) {
+                VStack(spacing: 2) {
                     ForEach(Array(m.results.enumerated()), id: \.offset) { i, row in
                         ResultRow(row: row, selected: i == m.selected,
                                   accent: accent)
@@ -541,6 +791,9 @@ struct SurfaceView: View {
         }
         .padding(.horizontal, 10)
         .padding(.top, 10)
+        .background(GeometryReader { g in
+            Color.clear.preference(key: AnswerHeightKey.self, value: g.size.height)
+        })
     }
 
     private var styledAnswer: AttributedString {
@@ -591,11 +844,16 @@ struct SurfaceView: View {
 private struct IconButton: View {
     let name: String
     let tip: String
+    var active = false
+    var tint: Color?
     let action: () -> Void
 
-    init(_ name: String, tip: String, action: @escaping () -> Void) {
+    init(_ name: String, tip: String, active: Bool = false, tint: Color? = nil,
+         action: @escaping () -> Void) {
         self.name = name
         self.tip = tip
+        self.active = active
+        self.tint = tint
         self.action = action
     }
 
@@ -603,9 +861,9 @@ private struct IconButton: View {
         Button(action: action) {
             Image(systemName: name)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(active ? (tint ?? .white) : .white.opacity(0.6))
                 .frame(width: 30, height: 30)
-                .background(Color.white.opacity(0.06))
+                .background(Color.white.opacity(active ? 0.12 : 0.06))
                 .clipShape(Circle())
         }
         .buttonStyle(.plain)
@@ -779,7 +1037,6 @@ struct SettingsView: View {
             .padding(.vertical, 12)
             .background(Color.black.opacity(0.18))
         }
-        .onChange(of: m.draft) { _ in m.onPreview?(m.draft) }
     }
 
     private var appearance: some View {
@@ -788,7 +1045,6 @@ struct SettingsView: View {
                 Toggle("Cristal (transparente y desenfocado)", isOn: $m.draft.transparent)
                 Labeled("Opacidad del fondo", value: $m.draft.opacity, range: 0.05...1, format: "%.2f")
                 Labeled("Desenfoque", value: $m.draft.blurRadius, range: 0...40, format: "%.0f")
-                Labeled("Tamaño", value: $m.draft.scale, range: 0.6...1.5, format: "%.2f")
             }
             Text("Colocación")
                 .font(.system(size: 12, weight: .semibold))
@@ -1101,11 +1357,18 @@ final class SurfaceController {
     let model = SurfaceModel()
     private let panel: SurfacePanel
     private var previous: NSRunningApplication?
+    /// Pantalla donde se abrió: crece y se mueve ahí aunque el ratón vaya a otra.
+    private var screen: NSScreen?
     private var sinks: [Any] = []
+    private var monitors: [Any] = []
     private(set) var visible = false
+    /// Clic fuera: se desactiva mientras se dibuja con el lápiz.
+    var outsideCloseAllowed: (() -> Bool)?
+    /// Nueva posición tras arrastrar la cabecera (la guarda la app).
+    var onMoved: ((NSPoint) -> Void)?
 
     init() {
-        panel = SurfacePanel(contentRect: NSRect(x: 0, y: 0, width: 640, height: 120),
+        panel = SurfacePanel(contentRect: NSRect(x: 0, y: 0, width: 640, height: 105),
                              styleMask: [.borderless, .fullSizeContentView],
                              backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -1122,20 +1385,35 @@ final class SurfaceController {
         host.autoresizingMask = [.width, .height]
         panel.contentView = host
 
-        sinks.append(model.$expanded.receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.fit() })
-        sinks.append(model.$mode.receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.fit() })
+        for trigger in [model.$mode.map { _ in () }.eraseToAnyPublisher(),
+                        model.$previewURL.map { _ in () }.eraseToAnyPublisher(),
+                        model.$results.map { _ in () }.eraseToAnyPublisher(),
+                        model.$launcher.map { _ in () }.eraseToAnyPublisher(),
+                        model.$phase.map { _ in () }.eraseToAnyPublisher(),
+                        model.$answerHeight.map { _ in () }.eraseToAnyPublisher()] {
+            sinks.append(trigger.receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.fit() })
+        }
+        sinks.append(model.$draft.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, self.visible, self.model.mode == .settings else { return }
+                self.fit()
+                self.place(cfg: self.model.active)
+            })
+
+        model.onDragEnd = { [weak self] in self?.finishDrag() }
+        installMonitors()
     }
 
     var shown: Bool { visible }
 
     func show(_ mode: SurfaceMode, cfg: Config) {
         previous = NSWorkspace.shared.frontmostApplication
+        screen = screenUnderMouse()
         model.open(mode, cfg: cfg)
         Log.write("superficie: mostrar \(mode.rawValue)")
         fit(force: true)
-        place()
+        place(cfg: cfg)
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         panel.makeKey()
@@ -1153,15 +1431,17 @@ final class SurfaceController {
 
     func refresh(cfg: Config) {
         model.cfg = cfg
-        if mode() == .settings { model.draft = cfg }
+        if model.mode == .settings { model.draft = cfg }
+        guard visible else { return }
+        fit()
+        place(cfg: cfg)
     }
-
-    private func mode() -> SurfaceMode { model.mode }
 
     func hide(restoreFocus: Bool = true) {
         guard visible else { return }
         Log.write("superficie: ocultar")
         visible = false
+        screen = nil
         model.focus = false
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.14
@@ -1169,7 +1449,9 @@ final class SurfaceController {
         } completionHandler: { [weak self] in
             self?.panel.orderOut(nil)
         }
-        if restoreFocus, let app = previous, app != NSRunningApplication.current {
+        // Solo dejamos el foco donde estaba si nadie lo ha tomado ya (clic fuera).
+        if restoreFocus, let app = previous, app != NSRunningApplication.current,
+           NSWorkspace.shared.frontmostApplication == NSRunningApplication.current {
             app.activate(options: [])
         }
         previous = nil
@@ -1177,7 +1459,9 @@ final class SurfaceController {
 
     func push(text: String) { model.push(text: text) }
     func push(sentence: String) { model.push(sentence: sentence) }
-    func phase(_ p: Phase) { model.phase = p }
+    func phase(_ p: Phase) { model.setPhase(p) }
+    func pushLevel(_ level: Float) { model.push(level) }
+    func speech(_ env: VoiceEnvelope) { model.speech(env) }
 
     func setQuery(_ q: String) {
         model.query = q
@@ -1185,81 +1469,176 @@ final class SurfaceController {
         focusField()
     }
 
-    /// Reabre sobre un archivo concreto (resultado de una pregunta por voz).
-    func presentResult(_ url: URL, cfg: Config) {
-        if !visible {
-            previous = NSWorkspace.shared.frontmostApplication
-            model.open(.search, cfg: cfg)
-            fit(force: true)
-            place()
-            panel.orderFrontRegardless()
-            panel.makeKey()
-            NSApp.activate(ignoringOtherApps: true)
-            visible = true
-            panel.alphaValue = 1
+    /// Misma píldora, ahora con el campo de texto.
+    func textMode() {
+        model.enterText()
+        fit()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self else { return }
+            self.fit()
             self.focusField()
         }
+    }
+
+    /// Reabre sobre un archivo concreto (resultado de una pregunta por voz).
+    func presentResult(_ url: URL, cfg: Config) {
+        if !visible { show(.search, cfg: cfg) }
         model.previewURL = url
-        model.expanded = true
     }
 
     func presentConfirm(cfg: Config) {
-        if !visible {
-            previous = NSWorkspace.shared.frontmostApplication
-            model.open(.search, cfg: cfg)
-            fit(force: true)
-            place()
-            panel.orderFrontRegardless()
-            panel.makeKey()
-            NSApp.activate(ignoringOtherApps: true)
-            visible = true
-            panel.alphaValue = 1
-            self.focusField()
-        }
-        model.expanded = true
+        if !visible { show(.search, cfg: cfg) }
     }
 
     private func activeScreen() -> NSScreen {
+        screen ?? screenUnderMouse()
+    }
+
+    private func screenUnderMouse() -> NSScreen {
         let mouse = NSEvent.mouseLocation
         return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }
             ?? NSScreen.screens.first ?? NSScreen.main!
     }
 
+    /// Alto justo: cabecera + lo que mida el contenido, con un máximo de pantalla.
+    private func desiredSize() -> NSSize {
+        let vis = activeScreen().visibleFrame
+        let maxW = max(320, vis.width - 40)
+        let maxH = max(200, vis.height - 60)
+        if model.mode == .settings {
+            return NSSize(width: min(900, maxW), height: min(660, maxH))
+        }
+        let wide = model.previewURL != nil
+        var h: CGFloat = 28 + 77
+        if model.answerVisible { h += model.answerHeight }
+        h += model.mode == .search && model.launcher ? 344 : model.listBoxHeight
+        if model.footerVisible { h += 34 }
+        if model.previewURL != nil { h = max(h, 430) }
+        return NSSize(width: min(wide ? 880 : 640, maxW),
+                      height: min(max(h, 105), maxH))
+    }
+
     private func fit(force: Bool = false) {
         guard visible || force else { return }
-        let vis = activeScreen().visibleFrame
-        var size: NSSize
-        if model.mode == .settings {
-            size = NSSize(width: min(900, vis.width - 80), height: min(660, vis.height - 80))
-        } else if model.expanded || !model.answer.isEmpty || model.phase != .idle {
-            size = NSSize(width: min(880, vis.width - 80), height: min(620, vis.height - 80))
-        } else {
-            size = NSSize(width: min(640, vis.width - 80), height: 144)
+        let size = desiredSize()
+        if force {
+            // Al abrir manda la posición configurada, no el tamaño anterior.
+            var f = panel.frame
+            f.size = size
+            panel.setFrame(f, display: true)
+            place(cfg: model.active)
+            return
         }
-        var f = panel.frame
+        let vis = activeScreen().visibleFrame
+        let old = panel.frame
+        var f = old
+        // El panel crece sin saltar: se queda fijo el borde que marca la posición.
+        let pos = model.active.position
+        switch pos {
+        case "bottomLeft", "bottom", "bottomRight":
+            f.origin.y = old.minY
+            f.origin.x = old.midX - size.width / 2
+        case "left", "right", "center":
+            f.origin.y = old.midY - size.height / 2
+            f.origin.x = old.midX - size.width / 2
+        default: // presets superiores y posición libre: el borde superior no se mueve
+            f.origin.y = old.maxY - size.height
+            f.origin.x = pos == "free" ? old.minX : old.midX - size.width / 2
+        }
         f.size = size
-        f.origin = NSPoint(x: vis.midX - size.width / 2,
-                           y: vis.midY - size.height / 2 + 40)
         f.origin.x = min(max(f.origin.x, vis.minX + 8), vis.maxX - size.width - 8)
         f.origin.y = min(max(f.origin.y, vis.minY + 8), vis.maxY - size.height - 8)
         guard f != panel.frame else { return }
-        if force {
-            panel.setFrame(f, display: true)
-        } else {
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.16
-                panel.animator().setFrame(f, display: true)
-            }
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.16
+            panel.animator().setFrame(f, display: true)
         }
     }
 
-    private func place() {
+    /// La misma posición configurada vale para voz, texto y ajustes.
+    private func place(cfg: Config) {
         let vis = activeScreen().visibleFrame
         let s = panel.frame.size
-        var origin = NSPoint(x: vis.midX - s.width / 2, y: vis.midY - s.height / 2 + 40)
+        var origin: NSPoint
+        if cfg.position == "free", cfg.freeX != 0 || cfg.freeY != 0 {
+            origin = NSPoint(x: cfg.freeX, y: cfg.freeY)
+        } else if ["topLeft", "top", "topRight", "left", "center", "right",
+                   "bottomLeft", "bottom", "bottomRight"].contains(cfg.position) {
+            origin = anchored(cfg.position, vis, size: s)
+        } else {
+            origin = anchored("center", vis, size: s)
+        }
         origin.x = min(max(origin.x, vis.minX + 8), vis.maxX - s.width - 8)
         origin.y = min(max(origin.y, vis.minY + 8), vis.maxY - s.height - 8)
         panel.setFrameOrigin(origin)
+    }
+
+    private func anchored(_ position: String, _ vis: NSRect, size: NSSize) -> NSPoint {
+        let mx: CGFloat = 28
+        let my: CGFloat = 32
+        let left = vis.minX + mx
+        let right = vis.maxX - size.width - mx
+        let centerX = vis.midX - size.width / 2
+        let bottom = vis.minY + my
+        let top = vis.maxY - size.height - my
+        let middleY = vis.midY - size.height / 2
+        switch position {
+        case "topLeft": return NSPoint(x: left, y: top)
+        case "top": return NSPoint(x: centerX, y: top)
+        case "topRight": return NSPoint(x: right, y: top)
+        case "left": return NSPoint(x: left, y: middleY)
+        case "center": return NSPoint(x: centerX, y: middleY)
+        case "right": return NSPoint(x: right, y: middleY)
+        case "bottomLeft": return NSPoint(x: left, y: bottom)
+        case "bottom": return NSPoint(x: centerX, y: bottom)
+        case "bottomRight": return NSPoint(x: right, y: bottom)
+        default: return NSPoint(x: centerX, y: bottom)
+        }
+    }
+
+    /// Suelta del arrastre: nunca deja la píldora fuera de la pantalla.
+    private func finishDrag() {
+        let mid = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
+        if let target = NSScreen.screens.first(where: { NSMouseInRect(mid, $0.frame, false) }) {
+            screen = target
+        }
+        let vis = activeScreen().visibleFrame
+        let f = panel.frame
+        var o = f.origin
+        o.x = min(max(o.x, vis.minX + 8), vis.maxX - f.width - 8)
+        o.y = min(max(o.y, vis.minY + 8), vis.maxY - f.height - 8)
+        if o != f.origin { panel.setFrameOrigin(o) }
+        onMoved?(panel.frame.origin)
+    }
+
+    /// Clic fuera cierra; el lápiz y las ventanas propias (color, avisos) no cuentan.
+    private func installMonitors() {
+        if let m = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown],
+            handler: { [weak self] _ in self?.outsideClick() }) {
+            monitors.append(m)
+        }
+        if let m = NSEvent.addLocalMonitorForEvents(
+            matching: [.keyDown],
+            handler: { [weak self] e in
+                guard let self, self.visible, e.keyCode == 53,
+                      NSApp.modalWindow == nil else { return e }
+                self.model.close()
+                return nil
+            }) {
+            monitors.append(m)
+        }
+    }
+
+    private func outsideClick() {
+        guard visible, outsideCloseAllowed?() ?? true else { return }
+        let p = NSEvent.mouseLocation
+        guard !panel.frame.contains(p) else { return }
+        Log.write("clic fuera: cerrar en \(Int(p.x)),\(Int(p.y)) panel \(panel.frame)")
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.visible else { return }
+            self.model.close()
+        }
     }
 
     /// El campo de texto no existe hasta que la vista se monta: se busca al final.

@@ -4,13 +4,13 @@ Orden pensado para que cada paso deje la app usable. No es una lista de deseos: 
 
 ## 1. Ajustes dentro de la píldora (hecho)
 
-Hoy la única UI de ajustes era el mod retirado; sin él, `config.json` se edita a mano. Portar las cinco secciones a la propia píldora:
+La única UI de ajustes era el mod retirado; sin él, `config.json` se editaba a mano. Se portaron las cinco secciones a la propia píldora:
 
 - [x] Expansión de la cápsula (322×62 → panel) con transición corta, cierre con Esc y clic fuera.
 - [x] Entrada **Ajustes…** en el menú de la barra que abre/cierra la misma superficie.
 - [x] Altura máxima y scroll si no cabe; foco de teclado y Tab entre controles.
 - [x] Colores con campo hex y muestras; validación antes de guardar.
-- [x] Píldora: tamaño, transparencia, opacidad, desenfoque y posición, con vista previa real (reutilizar `PillController.preview`).
+- [x] Transparencia, opacidad, desenfoque, borde y posición, con vista previa en la propia superficie.
 - [x] Sesión: días de retención y botón de renovar (`brain.rotateSession`).
 - [x] Voz: idioma, lista agrupada por género desde `Voices`, ritmo, botón de prueba («Hola, soy …»).
 - [x] Aplicar / Revertir; nada se escribe hasta aplicar.

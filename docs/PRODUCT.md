@@ -39,16 +39,24 @@ Cuando hablas sin dibujar, la petición va a **su propia sesión de OpenCode** (
 
 El selector es un panel flotante junto al cursor, con teclado (↑↓, Enter, Esc) y ratón.
 
-## Superficie de búsqueda y escritura
+## La píldora única
 
-La píldora sigue siendo la voz: `⌃fn` escucha al instante, sin robar el foco. **Un clic en la onda** o **`⇧⌃fn`** abren directamente la superficie, un panel de cristal con el mismo lenguaje visual:
+Voz y texto son la misma píldora, con la misma piel y la misma posición:
 
-- **Escribir y preguntar.** El campo busca a la vez en apps y archivos; la primera fila es siempre **Preguntar a Enki**. Enter envía la pregunta al cerebro y la respuesta se pinta mientras se habla, con la frase que suena resaltada. Esc cierra.
+- **`⌃fn`** la abre en voz, compacta y escuchando, sin robar el foco. La onda ocupa el hueco del texto y late con el micrófono.
+- **`⇧⌃fn`** la abre lista para escribir, con el campo vacío y el cursor dentro.
+- **Un clic en la onda** pasa a texto en la misma ventana. **El micrófono en texto** vuelve a voz y empieza a escuchar al instante.
+
+Contenido:
+
+- **Escribir y preguntar.** El campo busca a la vez en apps y archivos; la primera fila es siempre **Preguntar a Enki**. Enter envía la pregunta al cerebro y la respuesta se pinta mientras se habla, con la frase que suena resaltada.
 - **Buscar.** Apps del sistema y del usuario, nombres de archivo y contenido (Spotlight; si falta índice, recorre Documentos, Escritorio, Descargas e iCloud). ↑↓ y ratón mueven la selección; Enter abre; el icono de rejilla abre el lanzador de apps dentro del panel.
 - **Adjuntar contexto.** Si la fila seleccionada es un archivo, Enter en «Preguntar a Enki» lo manda como adjunto.
 - **Vista previa.** QuickLook a la derecha del resultado seleccionado, también cuando el turno vino por voz y la respuesta menciona una ruta existente.
-- **Parar.** El cuadrado aborta voz, modelo y cierra sin dejar nada.
-- **Ajustes** con el engranaje o el avatar: apariencia (cristal, opacidad, desenfoque, tamaño, borde y halo, posición libre o presets), voz (idioma, lista, ritmo, probar), sesión (nombre, historial, retención, borrar), permisos con estado y atajo a Ajustes del Sistema, y autonomía.
+- **Alto automático.** Crece justo lo que pide el contenido, hasta un máximo de pantalla, y luego hace scroll. Sin huecos vacíos: el pie solo aparece cuando hay resultados.
+- **Controles.** Micrófono, cuadrado (aborta y cierra) y engranaje. No hay aspa.
+- **Cierre.** Esc, el cuadrado o un clic fuera. Con el lápiz dibujando, el clic fuera no cierra.
+- **Ajustes** con el engranaje o el avatar: apariencia (cristal, opacidad, desenfoque, borde y halo, posición libre o presets), voz (idioma, lista, ritmo, probar), sesión (nombre, historial, retención, borrar), permisos con estado y atajo a Ajustes del Sistema, y autonomía. Todo se aplica a la misma píldora.
 
 ## Autonomía
 
@@ -81,4 +89,3 @@ La sesión de voz se crea una vez y se reutiliza. Se renueva sola cada `refreshD
 - El modo voz está pensado para respuestas de una o dos frases: el prompt lo pide y `say` corta a 320 caracteres.
 - Si whisper no está o falta el modelo, el turno falla con un mensaje, no hay alternativa en la nube.
 - La app es `.accessory`: no tiene icono en el Dock, solo en la barra de menús (`◇` en reposo, `◉` ocupada). El menú de esa barra reúne Invocar, Ajustes…, Lápiz y Salir.
-- Los ajustes actuales viven fuera de la app (mod de Herdr). Es el hueco principal del producto.

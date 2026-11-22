@@ -419,7 +419,6 @@ final class StreamParser {
 final class App: NSObject, NSApplicationDelegate {
     let paths = Paths()
     lazy var config = Config.load(paths)
-    let pill = PillController()
     let recorder = Recorder()
     let speaker = Speaker()
     let pencil = PencilOverlay()
@@ -442,7 +441,6 @@ final class App: NSObject, NSApplicationDelegate {
     var lastReply = ""
     var configStamp = ""
     var configWatch: Timer?
-    var previewStamp = ""
     var housekeeping: Timer?
     var toggleSignal: DispatchSourceSignal?
     var pencilSignal: DispatchSourceSignal?
@@ -471,34 +469,8 @@ final class App: NSObject, NSApplicationDelegate {
         }
         speaker.onSentence = { [weak self] sentence in
             guard let self, self.phase == .speaking else { return }
-            self.pill.speech(VoiceEnvelope.from(sentence))
+            self.surface.speech(VoiceEnvelope.from(sentence))
         }
-        pill.view.onDragEnd = { [weak self] origin in
-            guard let self else { return }
-            self.config.position = "free"
-            self.config.freeX = Double(origin.x)
-            self.config.freeY = Double(origin.y)
-            self.config.save(self.paths)
-            self.configStamp = Self.stamp(self.paths.configFile)
-            Log.write("píldora movida a \(Int(origin.x)),\(Int(origin.y))")
-        }
-        pill.view.onPencil = { [weak self] in
-            guard let self else { return }
-            self.toggleDraw()
-        }
-        pill.view.onTap = { [weak self] in
-            guard let self else { return }
-            self.openSurface(.search)
-        }
-        pill.view.onMic = { [weak self] in
-            guard let self else { return }
-            self.surface.hide(restoreFocus: false)
-            self.toggle()
-        }
-        pill.view.onStop = { [weak self] in self?.stopAll() }
-        pill.view.onGear = { [weak self] in self?.openSurface(.settings) }
-        pill.view.onExpand = { [weak self] in self?.openSurface(.search) }
-        pill.view.onClose = { [weak self] in self?.cancelAll() }
         wireSurface()
         pencil.marksDirectory = paths.marks
         applyConfig()
@@ -508,7 +480,7 @@ final class App: NSObject, NSApplicationDelegate {
         startPencilSignal()
 
         hotkey.onToggle = { [weak self] in self?.toggle() }
-        hotkey.onText = { [weak self] in self?.openSurface(.search) }
+        hotkey.onText = { [weak self] in self?.openText() }
         if hotkey.start() {
             Log.write("atajos ⌃fn y ⇧⌃fn activos (accesibilidad=\(AXIsProcessTrusted()))")
         } else {
@@ -567,7 +539,6 @@ final class App: NSObject, NSApplicationDelegate {
     @objc private func menuQuit() { NSApp.terminate(nil) }
 
     func toggle() {
-        if surface.shown { surface.hide(restoreFocus: false) }
         switch phase {
         case .idle, .error: startListening()
         case .listening: finishListening()
@@ -578,7 +549,26 @@ final class App: NSObject, NSApplicationDelegate {
 
     // MARK: superficie
 
+    /// ⇧⌃fn: la misma píldora con el campo de texto.
+    private func openText() {
+        if surface.shown {
+            if surface.model.mode == .search {
+                surface.hide()
+                return
+            }
+            // Cambiar a texto antes de cancelar: así el cierre del turno no la oculta.
+            surface.model.enterText()
+            if phase != .idle { cancelAll() }
+            surface.textMode()
+            return
+        }
+        if phase != .idle { cancelAll() }
+        surface.show(.search, cfg: config)
+    }
+
     private func openSurface(_ mode: SurfaceMode) {
+        // Ya abierta en ese modo: no se recoloca ni se pierde lo escrito.
+        if surface.shown, surface.model.mode == mode { return }
         if phase != .idle { cancelAll() }
         surface.show(mode, cfg: config)
     }
@@ -601,11 +591,29 @@ final class App: NSObject, NSApplicationDelegate {
         }
         m.onMic = { [weak self] in
             guard let self else { return }
-            self.surface.hide(restoreFocus: false)
-            self.startListening()
+            switch self.phase {
+            case .listening: self.finishListening()
+            case .transcribing: break
+            case .idle, .error: self.startListening()
+            case .thinking, .speaking:
+                self.cancelAll()
+                self.startListening()
+            }
         }
-        m.onStop = { [weak self] in self?.stopAll() }
-        m.onClose = { [weak self] in self?.surface.hide() }
+        m.onStop = { [weak self] in
+            self?.stopAll()
+        }
+        m.onClose = { [weak self] in
+            self?.stopAll()
+        }
+        m.onWaveTap = { [weak self] in
+            guard let self else { return }
+            // Cambiar a texto cancela el turno de voz: se pinta primero el modo nuevo
+            // para que el cierre del turno no oculte la píldora.
+            self.surface.model.enterText()
+            self.cancelAll()
+            self.surface.textMode()
+        }
         m.onOpen = { [weak self] url in
             NSWorkspace.shared.open(url)
             self?.surface.hide()
@@ -632,12 +640,21 @@ final class App: NSObject, NSApplicationDelegate {
         m.onAvatarFile = { [weak self] url in
             self?.setAvatar(url)
         }
-        m.onPreview = { [weak self] cfg in
-            guard let self else { return }
-            self.pill.preview(cfg, userColor: self.colorUser, agentColor: self.colorAgent)
-        }
         m.onTestVoice = { [weak self] name, rate in
             self?.testVoice(name, rate)
+        }
+        surface.onMoved = { [weak self] origin in
+            guard let self else { return }
+            self.config.position = "free"
+            self.config.freeX = Double(origin.x)
+            self.config.freeY = Double(origin.y)
+            self.config.save(self.paths)
+            self.configStamp = Self.stamp(self.paths.configFile)
+            self.surface.refresh(cfg: self.config)
+            Log.write("píldora movida a \(Int(origin.x)),\(Int(origin.y))")
+        }
+        surface.outsideCloseAllowed = { [weak self] in
+            !(self?.pencil.isInteractive ?? false)
         }
     }
 
@@ -672,12 +689,19 @@ final class App: NSObject, NSApplicationDelegate {
     private func startListening() {
         guard phase == .idle || phase == .error else { return }
         guard ensureMic() else { return }
+        // Una sola píldora: si ya está abierta en texto, se convierte en voz.
+        if surface.shown {
+            surface.model.prepareVoiceTurn()
+        } else {
+            surface.show(.voice, cfg: config)
+            surface.model.prepareVoiceTurn()
+        }
         token += 1
         lastVoice = Date()
         let t = token
         recorder.onLevel = { [weak self] level in
             guard let self else { return }
-            self.pill.push(level)
+            self.surface.pushLevel(level)
             if level > 0.06 { self.lastVoice = Date() }
         }
         do {
@@ -760,6 +784,7 @@ final class App: NSObject, NSApplicationDelegate {
                         return
                     }
                     self.lastTranscript = clean
+                    self.surface.model.transcript = clean
                     // Solo si se ha dibujado se pregunta a qué sesión va.
                     if self.pencil.hasStrokes {
                         let marks = self.pencil.markFiles
@@ -863,6 +888,7 @@ final class App: NSObject, NSApplicationDelegate {
     private func fail(_ message: String) {
         Log.write("fallo: \(message)")
         play("Basso")
+        surface.model.notice = message
         setPhase(.error)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in
             guard let self, self.phase == .error else { return }
@@ -870,20 +896,21 @@ final class App: NSObject, NSApplicationDelegate {
         }
     }
 
-    func setPhase(_ p: Phase, envelope: VoiceEnvelope? = nil) {
+    func setPhase(_ p: Phase) {
         phase = p
         surface.phase(p)
         StateDoc.save(paths, phase: p.rawValue, transcript: lastTranscript, reply: lastReply)
         switch p {
         case .idle:
-            pill.hide()
             // El dibujo pertenece al turno: al terminar, se va con él.
             pencil.reset()
-            pill.view.drawing = false
-        case .listening, .transcribing, .thinking, .speaking, .error:
-            if surface.shown { break }
-            pill.present(p, cfg: config, userColor: colorUser, agentColor: colorAgent, envelope: envelope)
-            if p != .listening && p != .speaking { pill.view.setLevels([]) }
+            // Un turno sin respuesta no deja una píldora vacía en pantalla.
+            let m = surface.model
+            if surface.shown, m.mode == .voice, m.answer.isEmpty, m.transcript.isEmpty {
+                surface.hide()
+            }
+        default:
+            break
         }
     }
 
@@ -900,7 +927,6 @@ final class App: NSObject, NSApplicationDelegate {
         }
         appliedSessionName = config.sessionName
         Log.write("voz \(speaker.voice) · idioma \(config.language)")
-        pill.apply(config, userColor: colorUser, agentColor: colorAgent)
         surface.refresh(cfg: config)
     }
 
@@ -919,34 +945,6 @@ final class App: NSObject, NSApplicationDelegate {
         }
         RunLoop.main.add(t, forMode: .common)
         configWatch = t
-        startPreviewWatch()
-    }
-
-    /// Los ajustes escriben aquí mientras se arrastra un slider; se pinta la píldora real.
-    private func startPreviewWatch() {
-        previewStamp = Self.stamp(paths.previewFile)
-        let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
-            self?.checkPreview()
-        }
-        RunLoop.main.add(t, forMode: .common)
-    }
-
-    private func checkPreview() {
-        let now = Self.stamp(paths.previewFile)
-        guard now != previewStamp else { return }
-        previewStamp = now
-        guard phase == .idle || phase == .error else { return }
-        guard let d = try? Data(contentsOf: paths.previewFile),
-              let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return }
-        var c = config
-        if let v = o["scale"] as? Double { c.scale = max(0.6, min(1.5, v)) }
-        if let v = o["transparent"] as? Bool { c.transparent = v }
-        if let v = o["opacity"] as? Double { c.opacity = v }
-        if let v = o["blurRadius"] as? Double { c.blurRadius = v }
-        if let v = o["position"] as? String { c.position = v }
-        if let v = o["freeX"] as? Double { c.freeX = v }
-        if let v = o["freeY"] as? Double { c.freeY = v }
-        pill.preview(c, userColor: colorUser, agentColor: colorAgent)
     }
 
     private func startHousekeeping() {
@@ -1058,11 +1056,9 @@ final class App: NSObject, NSApplicationDelegate {
         guard phase == .listening || phase == .transcribing else { return }
         if pencil.isInteractive {
             pencil.pause()
-            pill.view.drawing = false
             Log.write("lápiz: cursor libre")
         } else {
             pencil.begin()
-            pill.view.drawing = true
             Log.write("lápiz: dibujando")
         }
     }

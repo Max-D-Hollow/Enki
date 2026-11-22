@@ -64,13 +64,14 @@ Panel de **430 px** de ancho, alto calculado (cabecera 46 + 24 por sección + 34
 
 ## Ajustes
 
-Superficie actual: **540 × 880**, fondo `bg`, secciones con título de 12 px semibold y separador. Orden:
+Superficie actual: **900 × 660**, misma piel que la píldora, pestañas de 12 px semibold y separadores. Orden:
 
-1. **Colores** — dos campos hex con 6 muestras cada uno (usuario / agente).
-2. **Píldora** — tamaño (60–150 %), transparencia, opacidad (5–100 %), desenfoque (0–40) y posición (Cursor / Seguir / Esquina / Libre). Los sliders pintan la píldora real en pantalla mientras se mueven.
-3. **Sesión** — días de retención (1–30) y botón de renovar.
-4. **Voz** — idioma (Castellano / Català / English), voz (lista agrupada por género, solo del idioma elegido), ritmo (120–280).
-5. Pie — **Aplicar** y **Revertir**; nada se escribe hasta aplicar, salvo la vista previa.
+1. **Apariencia** — cristal, opacidad (5–100 %), desenfoque (0–40), colocación (nueve presets + libre), onda del usuario y del agente, borde y halo con color y opacidad, avatar.
+2. **Voz** — idioma (Castellano / Català / English), voz (lista agrupada por género, solo del idioma elegido), ritmo (120–280), botón de prueba.
+3. **Sesión** — nombre, días de retención (1–30) y borrar historial.
+4. **Permisos** — estado de micrófono, Accesibilidad y Grabación de pantalla, con atajo a Ajustes del Sistema.
+5. **Autonomía** — completa, parcial o mínima.
+6. Pie — **Cerrar** y **Aplicar**; nada se escribe hasta aplicar, salvo la vista previa, que se pinta al instante con el borrador.
 
 Tipografía: SF Pro del sistema; 12–13 px para texto, 10–11 para etiquetas, 9,5 para cabeceras de sección. Sin fuente custom: la app debe verse igual en cualquier Mac.
 
@@ -84,6 +85,6 @@ Tipografía: SF Pro del sistema; 12–13 px para texto, 10–11 para etiquetas, 
 - **El menú de la barra abre los mismos ajustes.** El icono `◇` despliega: **Invocar** (`⌃fn`), **Ajustes…**, **Lápiz** y **Salir**. Un solo estado, dos puertas.
 - **La app se queda en la barra de menús** (`.accessory`), sin icono en el Dock.
 - **El lápiz y la señalización son producto base**, no un extra.
-- **Dirección futura:** la píldora puede crecer a un campo de entrada tipo Spotlight (escribir o dictar una orden sin hablar), reutilizando la misma superficie expandida.
+- **Campo tipo Spotlight:** la píldora ya crece a un campo para escribir o dictar órdenes sin hablar, en la misma superficie.
 
-Lo que sigue abierto: tamaño máximo de la píldora expandida, si lleva scroll propio, y cómo se comporta con el teclado (foco, Tab, Esc).
+Resuelto: el alto crece con el contenido hasta `visibleFrame − 60`, con scroll interno; el foco entra en el campo al abrir en texto y Esc cierra.

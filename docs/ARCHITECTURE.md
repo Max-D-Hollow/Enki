@@ -14,8 +14,7 @@ NSApplication
    ├─ Brain                   opencode run / hc send
    ├─ StreamParser            JSON por líneas → frases
    ├─ Speaker                 say en cola
-   ├─ PillController          NSPanel flotante + PillView
-   ├─ SurfaceController       NSPanel SwiftUI: buscar, preguntar, ajustes
+   ├─ SurfaceController       NSPanel SwiftUI único: voz, texto y ajustes
    ├─ SearchManager           apps en memoria + mdfind (nombre/contenido) + recorrido
    ├─ DestinationPicker       NSPanel 430 px junto al cursor
    ├─ PencilOverlay           lienzo sobre la pantalla
@@ -30,8 +29,7 @@ Todo el trabajo lento (whisper, `opencode`, OCR) va en cola global y vuelve al m
 |---|---|
 | `main.swift` | Atajo, transcripción, cerebro, parser de frases, delegado de la app, señales y comandos. |
 | `Audio.swift` | `Recorder` (AVAudioEngine), `Wav` (PCM 16 bit), `Voices` (inventario/género/elección), `Speaker` (`say`), `VoiceEnvelope`. |
-| `Pill.swift` | `PillView` (avatar, matriz de puntos, lápiz) y `PillController` (ventana, posición, blur, preview). |
-| `Surface.swift` | `SurfaceModel` (estado de búsqueda, respuesta, ajustes), vistas SwiftUI y `SurfaceController` (panel, tamaño, foco, QuickLook). |
+| `Surface.swift` | `SurfaceModel` (modo voz/texto/ajustes, búsqueda, respuesta, onda), vistas SwiftUI y `SurfaceController` (panel, tamaño, posición, foco, clic fuera, QuickLook). |
 | `Search.swift` | `SearchManager`: catálogo de apps, `mdfind` por nombre y contenido, recorrido de carpetas visibles, iconos. |
 | `Screen.swift` | Captura (`screencapture`), OCR (Vision), localización de texto, marcador y lápiz. |
 | `Destination.swift` | Destinos (propia, sesiones de OpenCode, agentes de Herdr) y el selector flotante. |
@@ -52,16 +50,20 @@ Todo el trabajo lento (whisper, `opencode`, OCR) va en cola global y vuelve al m
 
   La salida se lee como JSON por líneas; `StreamParser` extrae `type == "text"` y suelta frases de ≥12 caracteres al llegar a `. ! ? …` seguido de espacio o final. Tope duro del proceso: 150 s.
 - **Voz:** `say -v <voz> -r <rate> <frase>` en cola; cada frase nueva reinicia la envolvente (`VoiceEnvelope`, 30 valores/s sintéticos con pausas en la puntuación) para que la onda acompañe sin medir el audio real. El final exacto lo marca el proceso `say`.
-- **Fases:** cada cambio escribe `state.json` (fase, transcripción, respuesta, `at`). La píldora se muestra en todo menos `idle`; `idle` la oculta y borra los trazos.
+- **Fases:** cada cambio escribe `state.json` (fase, transcripción, respuesta, `at`). La superficie se muestra en todo menos `idle`; al volver a `idle`, si no hay transcripción ni respuesta, se oculta y borra los trazos.
 
 ## Superficie
 
-`⌃fn` no toca la superficie: escucha igual que siempre. Un clic en la onda de la píldora, `⇧⌃fn` o el menú abren `SurfaceController`, un `NSPanel` con `canBecomeKey` y SwiftUI dentro. Al abrir guarda la app anterior y la reactiva al cerrar.
+Una única píldora para todo. `SurfaceController` es un `NSPanel` con `canBecomeKey` y SwiftUI dentro; `SurfaceMode` decide qué ocupa el hueco del texto: `voice` (onda), `search` (campo y resultados) o `settings`. Al abrir guarda la app anterior y la reactiva al cerrar solo si nadie ha tomado el foco.
 
+- **Atajos:** `⌃fn` inicia o corta el turno de voz (sin activar la app); `⇧⌃fn` abre el modo texto. Un clic en la onda pasa de voz a texto con el campo vacío; el micrófono en texto vuelve a voz y escucha al instante.
+- **Cierre:** Esc, el cuadrado y un clic fuera. El monitor global de clic se desactiva mientras el lápiz dibuja.
+- **Alto:** cabecera (105) + respuesta medida + lista exacta (`n*44 + (n−1)*2 + 16`) + pie, con máximo `visibleFrame − 60` y scroll interno. Al crecer se queda fijo el borde que marca la posición.
+- **Posición:** una sola para los tres modos. Nueve presets y `free` con memoria; al abrir se fija la pantalla del cursor y ya no cambia hasta cerrar. Al arrastrar se guarda `freeX/freeY`, recortado al `visibleFrame`.
 - **Búsqueda:** `SurfaceModel` pinta primero la fila «Preguntar a Enki» y las apps que coinciden; `SearchManager` lanza `mdfind` por nombre al teclear (con 120 ms de retardo) y por contenido después. Si no hay índice, recorre Documentos, Escritorio, Descargas e iCloud con límite de profundidad. Los resultados que llegan tarde se descartan por `token`.
 - **Respuesta:** `Brain.ask` recibe `mode: "texto"` (estilo conciso) y `autonomy`; `onText` empuja el texto acumulado y `onSentence` marca la frase que `say` está pronunciando.
-- **Vista previa:** `QLPreviewView` a la derecha. Enter abre el archivo o envía la pregunta; Esc cierra; ↑↓ y ratón mueven la selección.
-- **Tamaño:** 144 px cerrada, 620×880 expandida, 660×900 en ajustes, con scroll interno y colocación en la pantalla del cursor.
+- **Vista previa:** `QLPreviewView` a la derecha (panel de 880). Enter abre el archivo o envía la pregunta; Esc cierra; ↑↓ y ratón mueven la selección.
+- **Ajustes:** 900×660, misma piel. El borrador (`draft`) se pinta al instante; «Aplicar» lo guarda en `config.json` y «Cerrar» vuelve al modo anterior.
 - **Autonomía:** el prompt describe el nivel (`full`/`partial`/`minimal`); en `minimal` la superficie muestra la fila Sí/No. `opencode` se ejecuta con `--auto`, así que el límite es el contrato del prompt, no un sandbox.
 
 ## Ajustes
@@ -82,7 +84,7 @@ Todo el trabajo lento (whisper, `opencode`, OCR) va en cola global y vuelve al m
 | `maxSeconds` | `300` | fijo | corte por duración |
 | `silenceSeconds` | `10` | fijo | corte por silencio |
 | `position` | `center` | `free`, `topLeft`…`bottomRight`, `center` | presets con margen; `free` recuerda `freeX/freeY` |
-| `scale` | `1` | 0,6–1,5 | |
+| `scale` | `1` | — | clave heredada, sin control: solo escalaba la píldora antigua |
 | `transparent` | `false` | bool | activa blur + opacidad; hereda `blur` antiguo |
 | `opacity` | `1` | 0,05–1 | solo el fondo |
 | `blurRadius` | `18` | 0–40 | mapeado a alpha del `NSVisualEffectView` |
@@ -93,7 +95,7 @@ Todo el trabajo lento (whisper, `opencode`, OCR) va en cola global y vuelve al m
 | `markerPreset` | `ringLabel` | `ringLabel`, `ring`, `arrow` | fijo |
 | `markerSeconds` | `3` | fijo | |
 
-`preview.json` es el canal de vista previa: los sliders escriben `{scale, transparent, opacity, blurRadius, position, freeX, freeY}` y la app, si está en reposo, pinta la píldora real 1,4 s. Se sondea cada 0,1 s.
+No hay canal de vista previa: los ajustes se editan en la propia píldora y el borrador se repinta al instante. «Aplicar» llama a `onApply`, que guarda el fichero y refresca la superficie.
 
 ## Señales y comandos
 
@@ -109,7 +111,7 @@ El fichero se consume por stamp cada segundo, junto con la config. Un comando de
 
 ```
 ~/Library/Application Support/Enki/
-  data/config.json  state.json  voices.json  preview.json
+  data/config.json  state.json  voices.json
   data/session.json  voice-session.txt  voice-session-created.txt
   data/marks/  data/tmp/
   logs/enki.log

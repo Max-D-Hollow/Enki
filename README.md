@@ -1,6 +1,6 @@
 # Enki
 
-App nativa de macOS para hablar con tus agentes: pulsas `⌃fn`, hablas, y la respuesta vuelve en voz. Con `⇧⌃fn` abres directamente el modo texto. Una píldora flotante muestra el estado; un clic en su onda abre la superficie tipo Spotlight para escribir, buscar en el Mac y ver la respuesta en texto.
+App nativa de macOS para hablar con tus agentes: pulsas `⌃fn`, hablas, y la respuesta vuelve en voz. Con `⇧⌃fn` abres la misma píldora lista para escribir. Voz, texto, búsqueda en el Mac, respuesta y ajustes viven en una sola superficie; un clic en la onda pasa de voz a texto sin cambiar de ventana.
 
 Este repositorio es **el proyecto independiente**. Hasta noviembre de 2026 la app vivía dentro de Herdr (los mods `invocacion` e `invocacion-ajustes` dibujaban el bloque y los ajustes); ahora la app es autosuficiente y Herdr ya no la contiene. La integración antigua queda en `reference/herdr-mods/` solo como referencia histórica.
 
@@ -38,7 +38,6 @@ Permisos de macOS: **micrófono**, **Accesibilidad** (atajos `⌃fn` y `⇧⌃fn
 data/config.json     ajustes
 data/state.json      fase actual (lo leían los mods de Herdr)
 data/voices.json     inventario de voces del sistema (nombre, idioma, género)
-data/preview.json    vista previa de los sliders
 data/session.json    sesión de OpenCode del modo voz
 data/marks/          capturas del lápiz
 logs/enki.log  registro

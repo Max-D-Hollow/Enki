@@ -1,5 +1,10 @@
 import Foundation
 
+/// Estado del turno de voz. Vive aquí porque la píldora AppKit ya no existe.
+enum Phase: String {
+    case idle, listening, transcribing, thinking, speaking, error
+}
+
 struct Config: Equatable {
     // Voz: vacía = la del idioma, elegida entre las del sistema.
     var language = "es"              // es | ca | en
@@ -124,7 +129,6 @@ struct Paths {
     var sessionFile: URL { data.appendingPathComponent("session.json") }
     var voiceSessionFile: URL { data.appendingPathComponent("voice-session.txt") }
     var voiceCreatedFile: URL { data.appendingPathComponent("voice-session-created.txt") }
-    var previewFile: URL { data.appendingPathComponent("preview.json") }
     var marks: URL { data.appendingPathComponent("marks") }
     var commandFile: URL { data.appendingPathComponent("command.txt") }
     var tmp: URL { data.appendingPathComponent("tmp") }

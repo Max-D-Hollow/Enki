@@ -40,13 +40,19 @@ Registro de lo que se decidió y por qué. Si algo cambia, se reescribe la entra
 
 ## Interfaz
 
-**Ajustes por fichero.** La app sondea `config.json` cada segundo (fecha + tamaño) y lo recarga. No hay IPC ni notificaciones: el fichero es la API. Lo mismo con `preview.json` (0,1 s) para que los sliders pinten la píldora real.
+**Ajustes por fichero.** La app sondea `config.json` cada segundo (fecha + tamaño) y lo recarga. No hay IPC ni notificaciones: el fichero es la API. Los sliders escriben el borrador y la propia superficie se repinta al instante; no hace falta un canal de vista previa.
 
 **La transparencia solo afecta al fondo.** Avatar, onda y lápiz van siempre a plena opacidad; si no, la píldora se vuelve ilegible a 20 %.
 
-**Escala 0,6–1,5.** La ventana cambia de tamaño y el dibujo se escala en el contexto gráfico, no se rehace.
+**Ajustes dentro de la píldora.** El engranaje o el avatar abren los ajustes en la misma superficie; «Aplicar» guarda, «Cerrar» vuelve al modo anterior. `scale` queda en `Config` por compatibilidad, pero ya no hay control: solo escalaba la antigua píldora AppKit.
 
-**Ajustes fuera de la app (deuda).** El panel vivía en un mod de Herdr de 681 líneas. Funcionó, pero ataba el producto a Herdr.
+**Una sola píldora (2026-11-21).** Voz, texto, respuesta y ajustes son la misma ventana y la misma piel. La píldora AppKit y su controlador desaparecen; `SurfaceController` atiende los tres modos y la onda ocupa el hueco del campo de texto. `⌃fn` abre en voz; `⇧⌃fn`, en texto; un clic en la onda pasa a texto con el campo vacío; el micrófono en texto vuelve a voz y escucha al instante.
+
+**Cierre explícito, sin botones de más.** Esc, el cuadrado y un clic fuera cierran. No hay aspa ni chevron. Con el lápiz dibujando, el clic fuera no cierra: el trazo es parte del turno. El lápiz sigue siendo un interruptor dentro de la voz.
+
+**Alto exacto y sin saltos.** El panel mide cabecera + respuesta real + filas exactas + pie, con un máximo de `visibleFrame − 60` y scroll interno. Crece pegado al borde que marca la posición (arriba crece hacia abajo, abajo hacia arriba). Un turno de voz sin transcripción ni respuesta no deja una píldora vacía.
+
+**La pantalla se fija al abrir.** La píldora aparece en la pantalla donde está el cursor y se queda ahí mientras esté abierta; mover el ratón a otra pantalla no la arrastra ni la recorta contra el borde. Al arrastrarla a otra pantalla, esa pasa a ser la suya.
 
 ## Plataforma
 
@@ -62,13 +68,13 @@ Rebautizada como **Enki** (2026-11-18): nombre visible, bundle `Enki.app`, ejecu
 
 Superficie decidida: **los ajustes viven dentro de la píldora** (se expande al pulsar el engranaje) y también se abren desde **Ajustes…** en el menú de la barra, junto a Invocar, Lápiz y Salir. La app sigue siendo `.accessory`, sin Dock. El lápiz es producto base. Dirección futura: un campo tipo Spotlight dentro de la píldora para escribir o dictar órdenes.
 
-## Superficie, 2026-11-18
+## Superficie, 2026-11-21
 
-**SwiftUI dentro de `NSPanel`, no una ventana normal.** La píldora sigue siendo AppKit y dibuja el modo voz compacto. Buscar, escribir, la respuesta y los ajustes viven en una superficie aparte con material de cristal; así el atajo `⌃fn` no cambia de comportamiento y la app continúa siendo `.accessory`.
+**SwiftUI dentro de `NSPanel`.** Todo el producto es una superficie SwiftUI con material de cristal sobre un `NSPanel` sin marco, `canBecomeKey` y nivel `screenSaver`. La app sigue siendo `.accessory`.
 
-**`⇧⌃fn` abre el texto sin pasar por la voz (2026-11-18).** La variante con Mayúsculas va primero en el monitor: si está pulsada, abre la superficie y no inicia escucha. El clic en la onda se conserva.
+**`⇧⌃fn` abre el texto sin pasar por la voz.** La variante con Mayúsculas va primero en el monitor: si está pulsada, abre el modo texto sin escuchar. `⌃fn` abre en voz.
 
-**Abrir sí roba el foco; `⌃fn` no.** El clic en la píldora es una acción deliberada de teclado y ratón: la superficie se hace `key`, el campo toma el foco y al cerrar se reactiva la app anterior. El atajo de voz nunca activa la app.
+**Abrir el texto sí roba el foco; `⌃fn` no.** Abrir en texto es una acción deliberada: el panel se hace `key`, el campo toma el foco y al cerrar se reactiva la app anterior solo si nadie lo ha tomado ya. El atajo de voz nunca activa la app.
 
 **Búsqueda en dos tiempos.** `mdfind` por nombre al instante y por contenido con retardo; si Spotlight no devuelve nada, un recorrido acotado de Documentos, Escritorio, Descargas e iCloud. El índice no se toca ni se duplica.
 
@@ -76,8 +82,8 @@ Superficie decidida: **los ajustes viven dentro de la píldora** (se expande al 
 
 **Posición libre se recuerda y se recorta.** Arrastrar guarda `freeX/freeY`; al colocar y al soltar se limita al `visibleFrame`, para que la píldora no quede bajo la barra de menús.
 
-**La píldora y la superficie comparten piel.** Radio 26, cristal oscuro, avatar de 60, lupa y los mismos iconos y márgenes. La píldora conserva el lápiz (solo existe en voz). La zona de la onda ocupa el hueco del campo de texto y es lo único que abre la superficie al hacer clic; el resto de la píldora sigue sirviendo para arrastrarla.
+**Una piel para los tres modos.** Radio 26, cristal oscuro, avatar, lupa, micrófono, cuadrado y engranaje con los mismos márgenes. En voz, la onda ocupa el hueco del campo; también es la zona de arrastre. En texto se arrastra desde la lupa. En ajustes, desde la cabecera.
 
-**Borde y halo configurables, separados de la onda.** `colorBorder`, `borderEnabled` y `borderAlpha` afectan a píldora y superficie. Apagarlos no oculta el aviso de error, que sigue siendo rojo.
+**Borde y halo configurables, separados de la onda.** `colorBorder`, `borderEnabled` y `borderAlpha` afectan a toda la píldora. Apagarlos no oculta el aviso de error, que sigue siendo rojo.
 
 **Sin posiciones junto al cursor (2026-11-18).** `cursor`, `follow` y `corner` se retiran: el puntero podía quedar encima de la píldora y estorbar el clic o la escritura. Quedan `free` con memoria y los nueve presets; las configuraciones viejas migran a `center`.
