@@ -38,7 +38,7 @@ final class SurfaceModel: ObservableObject {
     @Published var answerHeight: CGFloat = 0
     /// El turno en curso es una confirmación: su resultado no vuelve a preguntar.
     var awaitingConfirm = false
-    /// Último archivo elegido: se adjunta al preguntar aunque la fila activa sea «Preguntar».
+    /// Último archivo elegido: se adjunta si se pregunta sin resultado seleccionado.
     var attachment: URL?
     /// Modo al que vuelve el engranaje cuando se cierran los ajustes.
     var backMode: SurfaceMode = .search
@@ -65,18 +65,12 @@ final class SurfaceModel: ObservableObject {
     init() {
         search.onResults = { [weak self] incoming in
             guard let self else { return }
-            var rows = incoming
-            if let a = self.attachment, let i = rows.firstIndex(where: { $0.kind == .ask }) {
-                rows[i] = SearchResult(kind: .ask, title: rows[i].title,
-                                       detail: rows[i].detail + " · adjunta " + a.lastPathComponent,
-                                       url: nil, icon: nil)
-            }
             let previous = self.selectedResult?.url
-            self.results = rows
-            if let previous, let idx = rows.firstIndex(where: { $0.url == previous }) {
+            self.results = incoming
+            if let previous, let idx = incoming.firstIndex(where: { $0.url == previous }) {
                 self.selected = idx
             } else {
-                self.selected = min(self.selected, max(0, rows.count - 1))
+                self.selected = min(self.selected, max(0, incoming.count - 1))
             }
             self.updatePreview()
         }
@@ -237,7 +231,7 @@ final class SurfaceModel: ObservableObject {
     }
 
     func updatePreview() {
-        guard let r = selectedResult, r.kind != .ask else {
+        guard let r = selectedResult else {
             previewURL = nil
             return
         }
@@ -259,12 +253,8 @@ final class SurfaceModel: ObservableObject {
     }
 
     func openSelected() {
-        guard let r = selectedResult else { return }
-        if r.kind == .ask {
-            submit()
-        } else if let url = r.url {
-            onOpen?(url)
-        }
+        guard let r = selectedResult else { submit(); return }
+        if let url = r.url { onOpen?(url) }
     }
 
     func push(text: String) { answer = text }
@@ -909,13 +899,13 @@ private struct ResultRow: View {
             if let icon = row.icon {
                 Image(nsImage: icon).resizable().frame(width: 26, height: 26)
             } else {
-                Image(systemName: row.kind == .ask ? "sparkles" : "doc")
+                Image(systemName: "doc")
                     .font(.system(size: 16))
                     .foregroundStyle(accent)
                     .frame(width: 26, height: 26)
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.kind == .ask ? "Preguntar a Enki" : row.title)
+                Text(row.title)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white.opacity(0.92))
                     .lineLimit(1)
@@ -927,11 +917,6 @@ private struct ResultRow: View {
                 }
             }
             Spacer(minLength: 0)
-            if row.kind == .ask {
-                Text("↵")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.3))
-            }
         }
         .padding(.horizontal, 10)
         .frame(height: 44)

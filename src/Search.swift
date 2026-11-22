@@ -1,19 +1,14 @@
 import AppKit
 
-/// Una fila del panel: preguntar, una app o un archivo.
+/// Una fila del panel: una app o un archivo.
 struct SearchResult {
-    enum Kind: Equatable { case ask, app, file }
+    enum Kind: Equatable { case app, file }
 
     let kind: Kind
     let title: String
     let detail: String
     let url: URL?
     var icon: NSImage?
-
-    static func ask(_ query: String) -> SearchResult {
-        SearchResult(kind: .ask, title: "Preguntar a Enki", detail: query, url: nil,
-                     icon: nil)
-    }
 }
 
 /// Búsqueda local: apps en memoria y archivos por Spotlight (`mdfind`).
@@ -59,8 +54,8 @@ final class SearchManager {
         let w = DispatchWorkItem { [weak self] in
             guard let self else { return }
 
-            var results: [SearchResult] = [.ask(query)]
-            results += self.matchApps(query)
+            // Las apps van siempre primero: son lo que más se abre desde aquí.
+            var results: [SearchResult] = self.matchApps(query)
 
             let names = self.files(query, content: false)
             results += names

@@ -49,9 +49,9 @@ Voz y texto son la misma píldora, con la misma piel y la misma posición:
 
 Contenido:
 
-- **Escribir y preguntar.** El campo busca a la vez en apps y archivos; la primera fila es siempre **Preguntar a Enki**. Enter envía la pregunta al cerebro y la respuesta se pinta mientras se habla, con la frase que suena resaltada.
+- **Escribir y abrir.** El campo busca a la vez en apps y archivos, y las apps van siempre primero: escribe la mitad del nombre y Enter abre la seleccionada. No hay fila de «Preguntar a Enki»; si no hay coincidencias, Enter envía lo escrito al cerebro y la respuesta se pinta mientras se habla, con la frase que suena resaltada.
 - **Buscar.** Apps del sistema y del usuario, nombres de archivo y contenido (Spotlight; si falta índice, recorre Documentos, Escritorio, Descargas e iCloud). ↑↓ y ratón mueven la selección; Enter abre; el icono de rejilla abre el lanzador de apps dentro del panel.
-- **Adjuntar contexto.** Si la fila seleccionada es un archivo, Enter en «Preguntar a Enki» lo manda como adjunto.
+- **Adjuntar contexto.** Si habías seleccionado un archivo y luego preguntas sin coincidencias, ese archivo va como adjunto.
 - **Vista previa.** QuickLook a la derecha del resultado seleccionado, también cuando el turno vino por voz y la respuesta menciona una ruta existente.
 - **Alto automático.** Crece justo lo que pide el contenido, hasta un máximo de pantalla, y luego hace scroll. Sin huecos vacíos: el pie solo aparece cuando hay resultados.
 - **Controles.** Micrófono, cuadrado (aborta y cierra) y engranaje; en voz también el lápiz, entre el cuadrado y el engranaje, que se enciende mientras dibuja. No hay aspa.
