@@ -19,6 +19,11 @@ final class SearchManager {
     private var token = 0
     private var apps: [AppEntry] = []
     private var icons: [String: NSImage] = [:]
+    /// `mdfind` puede tardar más que el tecleo. Se guarda el proceso vivo para
+    /// matarlo cuando llega una consulta nueva; antes seguía corriendo y sus
+    /// resultados se descartaban, pero el coste ya estaba pagado.
+    private var currentProcess: Process?
+    private let processLock = NSLock()
 
     var onResults: (([SearchResult]) -> Void)?
 
@@ -39,10 +44,12 @@ final class SearchManager {
         work?.cancel()
         work = nil
         token += 1
+        stopProcess()
     }
 
     func search(_ raw: String) {
         work?.cancel()
+        stopProcess()
         token += 1
         let t = token
         let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -51,27 +58,40 @@ final class SearchManager {
             return
         }
 
+        // Una letra no merece dos `mdfind` ni un recorrido de carpetas: las apps
+        // se resuelven en memoria y el resto espera a que haya algo que buscar.
+        if query.count < 2 {
+            onResults?(matchApps(query))
+            return
+        }
+
         let w = DispatchWorkItem { [weak self] in
-            guard let self else { return }
+            guard let self, self.token == t else { return }
 
             // Las apps van siempre primero: son lo que más se abre desde aquí.
             var results: [SearchResult] = self.matchApps(query)
 
             let names = self.files(query, content: false)
+            guard self.token == t else { return }
+            Log.write("buscar (\(query.count) car.): \(results.count + names.count) inmediatos")
             results += names
             self.deliver(results, token: t)
 
-            // El contenido tarda más: se añade cuando llega, sin bloquear el tecleo.
+            // El contenido solo cuando la consulta ya tiene cuerpo y el usuario
+            // ha dejado de teclear. Si llega otra consulta, no se lanza.
+            guard query.count >= 3, self.token == t else { return }
             var extra = self.files(query, content: true)
-            // Sin índice (o sin Acceso total al disco) se busca a mano en las carpetas visibles.
-            if names.count < 2 { extra += self.walkNames(query) }
+            guard self.token == t else { return }
+            // Sin índice (o sin Acceso total al disco) se busca a mano, pero solo
+            // como último recurso y con una consulta suficientemente concreta.
+            if names.isEmpty, query.count >= 4 { extra += self.walkNames(query) }
             extra = extra.filter { r in !results.contains { $0.url == r.url } }
-            Log.write("buscar «\(query)»: nombres=\(names.count) contenido=\(extra.count)")
             guard !extra.isEmpty else { return }
             self.deliver(results + extra, token: t)
         }
         work = w
-        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.12, execute: w)
+        // 180 ms: suficiente para agrupar el tecleo sin sentirse lento.
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.18, execute: w)
     }
 
     private func deliver(_ results: [SearchResult], token t: Int) {
@@ -247,9 +267,28 @@ final class SearchManager {
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
-        guard (try? p.run()) != nil else { return nil }
+        processLock.lock()
+        currentProcess = p
+        processLock.unlock()
+        guard (try? p.run()) != nil else {
+            processLock.lock()
+            if currentProcess === p { currentProcess = nil }
+            processLock.unlock()
+            return nil
+        }
         let data = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
+        processLock.lock()
+        if currentProcess === p { currentProcess = nil }
+        processLock.unlock()
         return String(data: data, encoding: .utf8)
+    }
+
+    private func stopProcess() {
+        processLock.lock()
+        let p = currentProcess
+        currentProcess = nil
+        processLock.unlock()
+        if let p, p.isRunning { p.terminate() }
     }
 }

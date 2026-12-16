@@ -11,9 +11,64 @@ enum SurfaceMode: String {
     case voice, search, settings
 }
 
-final class SurfaceModel: ObservableObject {
+/// La onda tiene su propio modelo: sus 30 fps solo repintan el `Canvas` de la
+/// onda, no toda la superficie. Antes cada `waveTick` invalidaba la vista
+/// completa (cabecera, respuesta, lista y ajustes) 30 veces por segundo.
+final class WaveModel: ObservableObject {
     static let columns = 26
 
+    @Published var levels = [Float](repeating: 0.05, count: WaveModel.columns)
+    @Published var tick = 0
+    @Published var phase: Phase = .idle
+    var envelope: VoiceEnvelope?
+    private var envIndex = 0
+    private var timer: Timer?
+
+    func setPhase(_ p: Phase) {
+        phase = p
+        switch p {
+        case .listening, .speaking, .thinking, .transcribing:
+            start()
+        case .idle, .error:
+            stop()
+            for i in levels.indices { levels[i] = 0.05 }
+        }
+    }
+
+    func push(_ level: Float) {
+        levels.removeFirst()
+        levels.append(max(0, min(1, level)))
+    }
+
+    func speech(_ env: VoiceEnvelope) {
+        envelope = env
+        envIndex = 0
+        setPhase(.speaking)
+    }
+
+    private func start() {
+        guard timer == nil else { return }
+        let t = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.tick &+= 1
+            guard self.phase == .speaking, let env = self.envelope, !env.values.isEmpty else { return }
+            let v = self.envIndex < env.values.count ? env.values[self.envIndex] : 0.03
+            self.envIndex += 1
+            self.push(v)
+        }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func stop() {
+        timer?.invalidate()
+        timer = nil
+        envelope = nil
+        envIndex = 0
+    }
+}
+
+final class SurfaceModel: ObservableObject {
     @Published var mode: SurfaceMode = .search
     @Published var query = ""
     @Published var results: [SearchResult] = []
@@ -31,9 +86,6 @@ final class SurfaceModel: ObservableObject {
     @Published var previewURL: URL?
     @Published var notice = ""
     @Published var settingsTab = 0
-    /// Onda única: niveles del micrófono y pulso de animación.
-    @Published var levels = [Float](repeating: 0.05, count: SurfaceModel.columns)
-    @Published var waveTick = 0
     /// Alturas medidas por la vista: el panel crece justo lo que pide el contenido.
     @Published var answerHeight: CGFloat = 0
     /// El turno en curso es una confirmación: su resultado no vuelve a preguntar.
@@ -42,9 +94,8 @@ final class SurfaceModel: ObservableObject {
     var attachment: URL?
     /// Modo al que vuelve el engranaje cuando se cierran los ajustes.
     var backMode: SurfaceMode = .search
-    var envelope: VoiceEnvelope?
-    private var envIndex = 0
-    private var waveTimer: Timer?
+    /// Onda aislada: sus actualizaciones a 30 fps no repintan toda la superficie.
+    let wave = WaveModel()
 
     let search = SearchManager()
     @Published var cfg = Config()
@@ -106,6 +157,7 @@ final class SurfaceModel: ObservableObject {
         transcript = ""
         currentSentence = ""
         phase = .idle
+        wave.setPhase(.idle)
         launcher = false
         showConfirm = false
         previewURL = nil
@@ -172,45 +224,16 @@ final class SurfaceModel: ObservableObject {
 
     func setPhase(_ p: Phase) {
         phase = p
-        switch p {
-        case .listening, .speaking, .thinking, .transcribing:
-            startWave()
-        case .idle, .error:
-            stopWave()
-            for i in levels.indices { levels[i] = 0.05 }
-        }
+        wave.setPhase(p)
     }
 
     func push(_ level: Float) {
-        levels.removeFirst()
-        levels.append(max(0, min(1, level)))
+        wave.push(level)
     }
 
     func speech(_ env: VoiceEnvelope) {
-        envelope = env
-        envIndex = 0
-        setPhase(.speaking)
-    }
-
-    private func startWave() {
-        guard waveTimer == nil else { return }
-        let t = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            self.waveTick &+= 1
-            guard self.phase == .speaking, let env = self.envelope, !env.values.isEmpty else { return }
-            let v = self.envIndex < env.values.count ? env.values[self.envIndex] : 0.03
-            self.envIndex += 1
-            self.push(v)
-        }
-        RunLoop.main.add(t, forMode: .common)
-        waveTimer = t
-    }
-
-    private func stopWave() {
-        waveTimer?.invalidate()
-        waveTimer = nil
-        envelope = nil
-        envIndex = 0
+        phase = .speaking
+        wave.speech(env)
     }
 
     var selectedResult: SearchResult? {
@@ -380,30 +403,28 @@ private struct AnswerHeightKey: PreferenceKey {
 
 /// La misma onda de la antigua píldora, ahora dentro de la superficie.
 private struct Waveform: View {
-    let levels: [Float]
-    let phase: Phase
-    let tick: Int
+    @ObservedObject var wave: WaveModel
     let user: Color
     let agent: Color
 
-    private var columns: Int { SurfaceModel.columns }
+    private var columns: Int { WaveModel.columns }
 
     var body: some View {
         Canvas { ctx, size in
             let gap = size.width / CGFloat(columns)
             let barW = max(3, gap * 0.42)
             let midY = size.height / 2
-            var values = levels.count == columns ? levels
+            var values = wave.levels.count == columns ? wave.levels
                 : [Float](repeating: 0.05, count: columns)
             var tint = user
             var flat = false
-            switch phase {
+            switch wave.phase {
             case .speaking:
                 tint = agent
             case .thinking:
                 tint = agent
                 values = (0..<columns).map { i in
-                    let t = Double(i) * 0.42 - Double(tick) * 0.16
+                    let t = Double(i) * 0.42 - Double(wave.tick) * 0.16
                     return Float(0.18 + 0.45 * (0.5 + 0.5 * sin(t)))
                 }
             case .transcribing:
@@ -412,7 +433,7 @@ private struct Waveform: View {
             case .idle, .error:
                 flat = true
                 values = values.map { _ in 0.05 }
-                if phase == .error { tint = .red }
+                if wave.phase == .error { tint = .red }
             case .listening:
                 break
             }
@@ -604,7 +625,7 @@ struct SurfaceView: View {
                 .overlay(HeaderDrag(onEnd: { m.onDragEnd?() }))
             } else if m.mode == .voice {
                 // La onda ocupa el hueco del texto: es la misma píldora, sin campo.
-                Waveform(levels: m.levels, phase: m.phase, tick: m.waveTick,
+                Waveform(wave: m.wave,
                          user: Color(nsColor: nsHex(skin.colorUser)),
                          agent: Color(nsColor: nsHex(skin.colorAgent)))
                     .frame(height: 44)
@@ -1354,6 +1375,7 @@ final class SurfaceController {
     private var screen: NSScreen?
     private var sinks: [Any] = []
     private var monitors: [Any] = []
+    private var fitWork: DispatchWorkItem?
     private(set) var visible = false
     /// Clic fuera: se desactiva mientras se dibuja con el lápiz.
     var outsideCloseAllowed: (() -> Bool)?
@@ -1385,7 +1407,7 @@ final class SurfaceController {
                         model.$phase.map { _ in () }.eraseToAnyPublisher(),
                         model.$answerHeight.map { _ in () }.eraseToAnyPublisher()] {
             sinks.append(trigger.receive(on: DispatchQueue.main)
-                .sink { [weak self] _ in self?.fit() })
+                .sink { [weak self] _ in self?.scheduleFit() })
         }
         sinks.append(model.$draft.receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -1509,6 +1531,15 @@ final class SurfaceController {
         if model.previewURL != nil { h = max(h, 430) }
         return NSSize(width: min(wide ? 880 : 640, maxW),
                       height: min(max(h, 105), maxH))
+    }
+
+    /// Varios cambios del modelo llegan en el mismo ciclo (texto, fase, altura).
+    /// Un solo `fit` por ciclo evita encadenar animaciones de tamaño.
+    private func scheduleFit() {
+        fitWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.fit() }
+        fitWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02, execute: w)
     }
 
     private func fit(force: Bool = false) {

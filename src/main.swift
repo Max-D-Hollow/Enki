@@ -230,27 +230,65 @@ final class Brain {
             limits = "Ejecuta lo necesario para cumplir la petición; lo destructivo o irreversible se pregunta igualmente. "
         }
         let prompt = "[modo \(mode)] \(style), \(languageClause(language)). \(limits)Petición: \(text)"
-        var args = ["run", "--format", "json", "--auto"]
         var env = ProcessInfo.processInfo.environment
         var cwd = NSHomeDirectory()
 
         switch destination {
         case .own:
             // En la base de datos de siempre: así la sesión de Enki aparece en su lista.
-            if let id = sessionID(in: env, opencode: opencode) { args += ["--session", id] }
+            // La creación de una sesión nueva se hace fuera del hilo principal: antes
+            // podía bloquear la píldora mientras OpenCode arrancaba.
+            if let id = currentSessionID() {
+                launch(opencode: opencode, args: arguments(session: id, files: files, prompt: prompt),
+                       env: env, cwd: cwd, onText: onText, onSentence: onSentence,
+                       completion: completion)
+            } else {
+                ensureSession(env: env, opencode: opencode) { [weak self] id in
+                    guard let self else { return }
+                    guard let id else {
+                        completion(.failure(NSError(domain: "enki", code: 4,
+                                                    userInfo: [NSLocalizedDescriptionKey:
+                                                        "No he podido crear la sesión de OpenCode"])))
+                        return
+                    }
+                    self.launch(opencode: opencode,
+                                args: self.arguments(session: id, files: files, prompt: prompt),
+                                env: env, cwd: cwd, onText: onText, onSentence: onSentence,
+                                completion: completion)
+                }
+            }
         case .session(let id, let directory, _):
             // Sesión del usuario: sin aislar, y en la carpeta de su proyecto.
             env.removeValue(forKey: "XDG_DATA_HOME")
-            args += ["--session", id]
             cwd = directory
+            launch(opencode: opencode, args: arguments(session: id, files: files, prompt: prompt),
+                   env: env, cwd: cwd, onText: onText, onSentence: onSentence,
+                   completion: completion)
         case .agent:
             return
         }
-        for file in files {
-            args += ["--file", file.path]
-        }
-        args.append(prompt)
+    }
 
+    private func arguments(session: String, files: [URL], prompt: String) -> [String] {
+        var args = ["run", "--format", "json", "--auto", "--session", session]
+        for file in files { args += ["--file", file.path] }
+        args.append(prompt)
+        return args
+    }
+
+    private func ensureSession(env: [String: String], opencode: String,
+                               completion: @escaping (String?) -> Void) {
+        if let id = currentSessionID() { completion(id); return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let id = self.sessionID(in: env, opencode: opencode)
+            DispatchQueue.main.async { completion(id) }
+        }
+    }
+
+    private func launch(opencode: String, args: [String], env: [String: String], cwd: String,
+                        onText: ((String) -> Void)?,
+                        onSentence: @escaping (String) -> Void,
+                        completion: @escaping (Result<String, Error>) -> Void) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: opencode)
         p.arguments = args
@@ -258,8 +296,9 @@ final class Brain {
         p.environment = env
 
         let out = Pipe()
+        let err = Pipe()
         p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
+        p.standardError = err
 
         let stream = StreamParser(onSentence: onSentence, onText: onText)
         out.fileHandleForReading.readabilityHandler = { h in
@@ -267,12 +306,32 @@ final class Brain {
             if !d.isEmpty { stream.feed(d) }
         }
 
+        let errLock = NSLock()
+        var errData = Data()
+        err.fileHandleForReading.readabilityHandler = { h in
+            let d = h.availableData
+            guard !d.isEmpty else { return }
+            errLock.lock()
+            errData.append(d)
+            errLock.unlock()
+        }
+
         p.terminationHandler = { _ in
             out.fileHandleForReading.readabilityHandler = nil
+            err.fileHandleForReading.readabilityHandler = nil
             let reply = stream.finish()
+            errLock.lock()
+            let errText = String(data: errData, encoding: .utf8) ?? ""
+            errLock.unlock()
             DispatchQueue.main.async {
                 if reply.isEmpty {
-                    completion(.failure(NSError(domain: "enki", code: 3)))
+                    let detail = stream.errorMessage
+                        ?? errText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let message = detail.isEmpty
+                        ? "OpenCode no devolvió texto"
+                        : String(detail.prefix(240))
+                    completion(.failure(NSError(domain: "enki", code: 3,
+                                                userInfo: [NSLocalizedDescriptionKey: message])))
                 } else {
                     completion(.success(reply))
                 }
@@ -320,6 +379,9 @@ final class StreamParser {
     private var pending = ""
     private var spoken = ""
     private(set) var sessionID: String?
+    /// Último error reportado por OpenCode en el stream JSON, para no perder
+    /// la causa detrás del genérico «No he podido pensar».
+    private(set) var errorMessage: String?
     private let onSentence: (String) -> Void
     private let onText: ((String) -> Void)?
 
@@ -372,6 +434,18 @@ final class StreamParser {
         guard !trimmed.isEmpty, let d = trimmed.data(using: .utf8),
               let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return [] }
         if let s = o["sessionID"] as? String, sessionID == nil { sessionID = s }
+        if (o["type"] as? String) == "error" {
+            if let e = o["error"] as? [String: Any] {
+                errorMessage = (e["message"] as? String) ?? (e["name"] as? String)
+            } else if let e = o["error"] as? String {
+                errorMessage = e
+            } else if let m = o["message"] as? String {
+                errorMessage = m
+            } else {
+                errorMessage = "OpenCode devolvió un error sin detalle"
+            }
+            return []
+        }
         guard (o["type"] as? String) == "text",
               let part = o["part"] as? [String: Any],
               let t = part["text"] as? String, !t.isEmpty else { return [] }
@@ -586,6 +660,9 @@ final class App: NSObject, NSApplicationDelegate {
             let t = self.token
             self.lastTranscript = text
             self.lastReply = ""
+            // Con archivo adjunto manda el modelo; sin él, lo determinista se
+            // resuelve aquí mismo sin esperar a OpenCode.
+            if file == nil, self.handleLocal(text) { return }
             self.surface.phase(.thinking)
             self.ask(text, to: .own, files: file.map { [$0] } ?? [], token: t, fromSurface: true)
         }
@@ -773,7 +850,7 @@ final class App: NSObject, NSApplicationDelegate {
                     self.fail("No te he entendido")
                 case .success(let text):
                     let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    Log.write("dicho: \(clean)")
+                    Log.write("dicho: \(clean.count) caracteres")
                     guard !clean.isEmpty else {
                         self.fail("No te he oído")
                         return
@@ -808,6 +885,8 @@ final class App: NSObject, NSApplicationDelegate {
                         }
                         return
                     }
+                    // Lo determinista (abrir, buscar, señalar) no espera al modelo.
+                    if self.handleLocal(clean) { return }
                     self.setPhase(.thinking)
                     self.ask(clean, token: t)
                 }
@@ -855,9 +934,14 @@ final class App: NSObject, NSApplicationDelegate {
                 self.surface.model.awaitingConfirm = false
                 if self.phase == .speaking { self.speaker.stopAll() }
                 self.surface.phase(.error)
-                self.fail("No he podido pensar")
+                let ns = e as NSError
+                let detail = ((ns.userInfo[NSLocalizedDescriptionKey] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                self.fail(detail.isEmpty
+                          ? "No he podido pensar"
+                          : "No he podido pensar: \(String(detail.prefix(120)))")
             case .success(let reply):
-                Log.write("respuesta: \(reply)")
+                Log.write("respuesta: \(reply.count) caracteres")
                 self.lastReply = reply
                 self.surface.push(text: reply)
                 StateDoc.save(self.paths, phase: self.phase.rawValue,
@@ -1030,11 +1114,89 @@ final class App: NSObject, NSApplicationDelegate {
         pencilSignal = src
     }
 
+    // MARK: atajos locales (sin modelo)
+
+    /// Resuelve en local lo determinista: abrir app/URL, buscar, señalar.
+    /// Devuelve true si ya ha atendido el turno; false lo deja a OpenCode.
+    @discardableResult
+    private func handleLocal(_ raw: String) -> Bool {
+        guard let intent = LocalIntentParser.parse(raw) else { return false }
+        switch intent {
+        case .mark(let target):
+            Log.write("local: señalar")
+            if phase != .idle { cancelAll() } else { setPhase(.idle) }
+            mark(target)
+            return true
+
+        case .openApp(let name):
+            Log.write("local: abrir app")
+            guard LocalActions.openApp(name) else { return false }
+            localReply("Abriendo \(AppResolver.displayName(for: name)).")
+            return true
+
+        case .openURL(let url):
+            Log.write("local: abrir URL")
+            guard LocalActions.openURL(url) else { return false }
+            localReply("Abriendo \(url.host ?? url.absoluteString).")
+            return true
+
+        case .openSettings:
+            Log.write("local: ajustes")
+            LocalActions.openSettings()
+            localReply("Abriendo Ajustes del Sistema.")
+            return true
+
+        case .openBrowser:
+            Log.write("local: navegador")
+            guard LocalActions.openDefaultBrowser() else { return false }
+            localReply("Abriendo el navegador.")
+            return true
+
+        case .webSearch(let query, let app):
+            Log.write("local: búsqueda web")
+            guard LocalActions.webSearch(query, app: app) else { return false }
+            let short = String(query.prefix(60))
+            if let app {
+                localReply("Buscando «\(short)» en \(AppResolver.displayName(for: app)).")
+            } else {
+                localReply("Buscando «\(short)».")
+            }
+            return true
+
+        case .localSearch(let query):
+            Log.write("local: búsqueda en el Mac")
+            if phase != .idle { cancelAll() } else { setPhase(.idle) }
+            if !surface.shown || surface.model.mode != .search {
+                surface.show(.search, cfg: config)
+            }
+            surface.setQuery(query)
+            return true
+
+        case .textMode:
+            Log.write("local: modo texto")
+            if phase != .idle { cancelAll() }
+            if !surface.shown { surface.show(.search, cfg: config) }
+            surface.textMode()
+            return true
+        }
+    }
+
+    /// Respuesta breve de un atajo local, sin esperar a OpenCode.
+    private func localReply(_ text: String) {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        lastReply = clean
+        StateDoc.save(paths, phase: "speaking", transcript: lastTranscript, reply: clean)
+        surface.push(sentence: clean)
+        surface.push(text: clean)
+        setPhase(.speaking)
+        speaker.enqueue(App.speakable(clean))
+    }
+
     // MARK: pantalla
 
     private func mark(_ target: String) {
         let clean = target.trimmingCharacters(in: .whitespacesAndNewlines)
-        Log.write("señalar: \(clean)")
+        Log.write("señalar: \(clean.count) caracteres")
         guard let hit = Locator.find(clean) else {
             say("No encuentro «\(clean)» en pantalla.", token: token)
             return
