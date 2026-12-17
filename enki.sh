@@ -14,6 +14,9 @@ swiftc -O -swift-version 5 \
 
 cp "$ROOT/src/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/assets/avatar.png" "$APP/Contents/Resources/avatar.png"
+if [ -f "$ROOT/assets/AppIcon.icns" ]; then
+  cp "$ROOT/assets/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+fi
 
 # Firma ad-hoc con requisito por identificador: si el requisito fuese el cdhash
 # (lo que hace `codesign -s -` por defecto), macOS invalidaría el permiso de

@@ -520,6 +520,7 @@ final class App: NSObject, NSApplicationDelegate {
     var pencilSignal: DispatchSourceSignal?
     var commandStamp = ""
     var rotating = false
+    var onboarding: OnboardingWindowController?
 
     var colorUser: NSColor { NSColor(hexString: config.colorUser) ?? .systemRed }
     var colorAgent: NSColor { NSColor(hexString: config.colorAgent) ?? .systemGreen }
@@ -572,6 +573,19 @@ final class App: NSObject, NSApplicationDelegate {
             }
         }
         statusItem?.button?.title = "◈"
+
+        if !config.onboarded {
+            let oc = OnboardingWindowController()
+            onboarding = oc
+            oc.show(paths: paths, currentConfig: config) { [weak self] newConfig in
+                guard let self else { return }
+                self.config = newConfig
+                self.config.save(self.paths)
+                self.applyConfig()
+                self.surface.refresh(cfg: self.config)
+                Log.write("onboarding completado")
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
