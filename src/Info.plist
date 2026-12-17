@@ -28,5 +28,7 @@
     <string>Enki graba tu voz para transcribir la orden.</string>
     <key>NSScreenCaptureUsageDescription</key>
     <string>Enki captura la pantalla para entender qué señalas con el lápiz y para localizar elementos por su texto.</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>© Maxasum.D.Hollow</string>
 </dict>
 </plist>
