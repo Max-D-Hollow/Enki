@@ -87,3 +87,11 @@ Superficie decidida: **los ajustes viven dentro de la píldora** (se expande al 
 **Borde y halo configurables, separados de la onda.** `colorBorder`, `borderEnabled` y `borderAlpha` afectan a toda la píldora. Apagarlos no oculta el aviso de error, que sigue siendo rojo.
 
 **Sin posiciones junto al cursor (2026-11-18).** `cursor`, `follow` y `corner` se retiran: el puntero podía quedar encima de la píldora y estorbar el clic o la escritura. Quedan `free` con memoria y los nueve presets; las configuraciones viejas migran a `center`.
+
+## Distribución y primer arranque (2026-12-17)
+
+**Release v0.0.1 con firma ad-hoc.** El DMG `dist/Enki.dmg` contiene `Enki.app` y un enlace a `/Applications`; la app se firma ad-hoc con requisito por identificador (`dev.maxasum.invocacion`). Al no haber Apple Developer ID, Gatekeeper puede pedir permiso en Ajustes o quitar la cuarentena con `xattr`.
+
+**Onboarding real, no solo informativo.** El asistente instala dependencias con Homebrew y descarga el modelo Whisper con progreso, pide todos los permisos con estado en vivo, lista/crea agentes de OpenCode (`~/.config/opencode/agents/<id>.md`) y permite continuar una sesión existente escribiendo su id en `data/voice-session.txt`. El agente elegido se guarda en `Config.agent` y se pasa a `opencode run` con `--agent`.
+
+**Tap público separado del repo privado.** El cask vive en `Max-D-Hollow/homebrew-enki` y apunta al DMG publicado en las releases de ese tap, para que `brew tap max-d-hollow/enki && brew install --cask enki` funcione sin exponer el repositorio principal. La release v0.0.1 de `Max-D-Hollow/Enki` conserva el mismo `Enki.dmg` con su SHA-256.

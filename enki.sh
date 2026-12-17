@@ -25,8 +25,12 @@ codesign --force --deep --sign - \
   --requirements '=designated => identifier "dev.maxasum.invocacion"' \
   "$APP" >/dev/null 2>&1 || true
 
-# Recompilar no reinicia nada: si ya corre, se cierra para abrir el binario nuevo.
+# Compilar no reinicia nada: si ya corre, se cierra para abrir el binario nuevo.
 # El patrón no depende de la ruta: sobrevive a mover el proyecto de carpeta.
+if [[ "${1:-}" == "--build-only" ]]; then
+  echo "built $APP"
+  exit 0
+fi
 pkill -f '/Enki.app/Contents/MacOS/enki' 2>/dev/null || true
 sleep 0.4
 # Lanzada desde una terminal de OpenCode heredaría su sesión y creería estar anidada.

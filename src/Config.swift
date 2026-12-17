@@ -32,6 +32,7 @@ struct Config: Equatable {
     // Sesión de Enki
     var refreshDays = 7              // 1 – 30 días
     var sessionName = "ENKI"
+    var agent = ""                   // agente de OpenCode; vacío = por defecto
     var historyEnabled = true
     var autonomy = "full"            // full | partial | minimal
 
@@ -77,6 +78,7 @@ struct Config: Equatable {
         if let v = o["freeY"] as? Double { c.freeY = v }
         if let v = o["refreshDays"] as? Int { c.refreshDays = v }
         if let v = o["sessionName"] as? String, !v.isEmpty { c.sessionName = v }
+        if let v = o["agent"] as? String { c.agent = v }
         if let v = o["historyEnabled"] as? Bool { c.historyEnabled = v }
         if let v = o["autonomy"] as? String { c.autonomy = v }
         if let v = o["avatar"] as? String { c.avatar = v }
@@ -97,7 +99,7 @@ struct Config: Equatable {
             "position": position, "scale": scale, "transparent": transparent,
             "opacity": opacity, "blurRadius": blurRadius, "freeX": freeX, "freeY": freeY,
             "refreshDays": refreshDays, "markerPreset": markerPreset, "markerSeconds": markerSeconds,
-            "sessionName": sessionName, "historyEnabled": historyEnabled, "autonomy": autonomy,
+            "sessionName": sessionName, "agent": agent, "historyEnabled": historyEnabled, "autonomy": autonomy,
             "avatar": avatar, "onboarded": onboarded,
         ]
         guard let d = try? JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted]) else { return }

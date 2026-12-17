@@ -3,6 +3,9 @@ import AVFoundation
 import AppKit
 
 enum Tools {
+    private static let lock = NSLock()
+    private static var cache: [String: String] = [:]
+
     static func find(_ name: String, fallbacks: [String]) -> String? {
         for f in fallbacks where FileManager.default.isExecutableFile(atPath: f) { return f }
         let p = Process()
@@ -18,10 +21,30 @@ enum Tools {
         return out.isEmpty ? nil : out
     }
 
+    /// Resuelve una herramienta y guarda aciertos: el onboarding puede instalar
+    /// una dependencia en caliente y debe verla sin reiniciar la app.
+    private static func resolve(_ key: String, _ name: String, fallbacks: [String]) -> String? {
+        lock.lock()
+        let cached = cache[key]
+        lock.unlock()
+        if let cached { return cached }
+        guard let path = find(name, fallbacks: fallbacks) else { return nil }
+        lock.lock()
+        cache[key] = path
+        lock.unlock()
+        return path
+    }
+
     static let say = "/usr/bin/say"
-    static let opencode = find("opencode", fallbacks: ["/opt/homebrew/bin/opencode", "/Users/maxasum/.local/bin/opencode"])
-    static let whisper = find("whisper-cli", fallbacks: ["/Users/maxasum/.local/bin/whisper-cli", "/opt/homebrew/bin/whisper-cli"])
-    static let sox = find("sox", fallbacks: ["/opt/homebrew/bin/sox"])
+    static var opencode: String? {
+        resolve("opencode", "opencode", fallbacks: ["/opt/homebrew/bin/opencode", "/Users/maxasum/.local/bin/opencode"])
+    }
+    static var whisper: String? {
+        resolve("whisper-cli", "whisper-cli", fallbacks: ["/Users/maxasum/.local/bin/whisper-cli", "/opt/homebrew/bin/whisper-cli"])
+    }
+    static var sox: String? {
+        resolve("sox", "sox", fallbacks: ["/opt/homebrew/bin/sox"])
+    }
 }
 
 // MARK: - Recorder

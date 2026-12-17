@@ -108,6 +108,9 @@ final class Brain {
     private let paths: Paths
     private var proc: Process?
     var sessionName = "ENKI"
+    /// Agente de OpenCode elegido en el onboarding; vacío = el predeterminado.
+    var agent = ""
+    private var agentArgs: [String] { agent.isEmpty ? [] : ["--agent", agent] }
     /// La sesión se crea una vez con un `run` normal y se guarda su id. Con `--session <id nuevo>`
     /// OpenCode no hereda el contexto de la cuenta y el modelo gratuito responde 429.
     private lazy var sessionFile = paths.data.appendingPathComponent("voice-session.txt")
@@ -125,7 +128,7 @@ final class Brain {
         if let id = currentSessionID() { return id }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: opencode)
-        p.arguments = ["run", "--format", "json", "--title", sessionName, "Hola"]
+        p.arguments = ["run", "--format", "json", "--title", sessionName] + agentArgs + ["Hola"]
         p.currentDirectoryURL = URL(fileURLWithPath: NSHomeDirectory())
         p.environment = env
         let out = Pipe()
@@ -270,7 +273,7 @@ final class Brain {
     }
 
     private func arguments(session: String, files: [URL], prompt: String) -> [String] {
-        var args = ["run", "--format", "json", "--auto", "--session", session]
+        var args = ["run", "--format", "json", "--auto", "--session", session] + agentArgs
         for file in files { args += ["--file", file.path] }
         args.append(prompt)
         return args
@@ -1022,6 +1025,7 @@ final class App: NSObject, NSApplicationDelegate {
         speaker.voice = config.voice.isEmpty ? (auto ?? "Mónica") : config.voice
         speaker.rate = config.rate
         brain.sessionName = config.sessionName
+        brain.agent = config.agent
         if brain.hasSession, appliedSessionName != config.sessionName {
             brain.renameSession(config.sessionName)
         }

@@ -3,17 +3,26 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$ROOT/bin/Enki.app"
-VOL="Enki"
-DMG="$ROOT/dist/Enki-0.0.1.dmg"
+VERSION="0.0.1"
+DMG="$ROOT/dist/Enki.dmg"
 
 if [[ ! -d "$APP" ]]; then
-  echo "No existe $APP. Ejecuta ./enki.sh primero." >&2
-  exit 1
+  echo "No existe $APP. Compilando..."
+  "$ROOT/enki.sh" --build-only
 fi
 
 mkdir -p "$ROOT/dist"
 rm -f "$DMG"
 
-echo "Creando DMG en $DMG..."
-hdiutil create -volname "$VOL" -srcfolder "$APP" -ov -format UDZO "$DMG"
-echo "Listo: $DMG"
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+
+# Contenido tipico de instalacion: Enki.app + enlace a Aplicaciones.
+cp -R "$APP" "$STAGE/Enki.app"
+chmod -R u+rwX,go+rX "$STAGE/Enki.app"
+ln -s /Applications "$STAGE/Applications"
+
+echo "Creando DMG en ${DMG}..."
+hdiutil create -volname "Enki $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+echo "Listo: ${DMG}"
+shasum -a 256 "$DMG"

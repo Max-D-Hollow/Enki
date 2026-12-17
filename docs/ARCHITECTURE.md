@@ -91,6 +91,7 @@ Una única píldora para todo. `SurfaceController` es un `NSPanel` con `canBecom
 | `freeX` / `freeY` | `0` | puntos | 0 = sin posición guardada |
 | `refreshDays` | `7` | 1–30 | retención de la sesión de voz |
 | `sessionName` | `ENKI` | texto | se renombra la sesión al cambiarlo |
+| `agent` | `""` | id de agente | vacío = agente predeterminado de OpenCode; se pasa como `--agent` a `opencode run` |
 | `historyEnabled` / `avatar` / `autonomy` | `true` / `""` / `full` | — / ruta PNG / `full`, `partial`, `minimal` | |
 | `markerPreset` | `ringLabel` | `ringLabel`, `ring`, `arrow` | fijo |
 | `markerSeconds` | `3` | fijo | |
@@ -138,6 +139,18 @@ codesign --force --deep --sign - \
 ```
 
 Sin eso, cada recompilación invalida el permiso de Grabación de pantalla (macOS firma por cdhash) y lo vuelve a pedir en bucle. Es el detalle más fácil de romper al empaquetar.
+
+## Onboarding (primer arranque, 2026-12-17)
+
+`OnboardingWindowController` muestra un asistente SwiftUI de 5 pasos cuando `config.onboarded == false`:
+
+1. **Dependencias**: detecta Homebrew, `opencode`, `whisper-cli`, `sox` y el modelo Whisper. Si hay Homebrew, ejecuta `brew install` de lo que falte y descarga `ggml-small-q5_1.bin` con barra de progreso. Sin Homebrew copia el comando oficial al portapapeles y abre Terminal.
+2. **Permisos**: micrófono, accesibilidad, grabación de pantalla, acceso total al disco y automatización, con estado en vivo y accesos directos a los paneles de Ajustes del Sistema.
+3. **Agente y sesión**: lee agentes de `opencode api GET /api/agent` (y de `~/.config/opencode/agents/*.md`), permite crear un agente Markdown dedicado y lista sesiones con `opencode session list --format json` para continuar una existente o crear una nueva.
+4. **Preferencias**: idioma y autonomía.
+5. **Resumen**: guarda `config.json`, escribe `data/voice-session.txt` si se eligió una sesión existente y marca `onboarded = true`.
+
+`Tools` resuelve binarios con caché solo de aciertos para que una dependencia instalada durante el asistente se vea sin reiniciar la app.
 
 ## Dependencias externas
 

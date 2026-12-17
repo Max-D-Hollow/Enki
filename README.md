@@ -7,11 +7,19 @@
 <h3 align="center">Enki</h3>
 <p align="center">Asistente de voz y escritorio para macOS, con integración a OpenCode.</p>
 
-**Desarrollado por Maxasum.D.Hollow.**
+<p align="center"><strong>Desarrollado por Maxasum.D.Hollow</strong></p>
 
 Enki es una app nativa de macOS para hablar con tus agentes de IA desde cualquier lugar del escritorio. Pulsa **⌃fn**, habla, y recibe la respuesta en voz. Pulsa **⇧⌃fn** para abrir la misma píldora en modo texto. Voz, texto, búsqueda local y ajustes conviven en una sola superficie flotante, sin cambiar de ventana.
 
 > Proyecto independiente. Pensado para usarse con [OpenCode](https://opencode.ai) como motor principal.
+
+---
+
+## Demo
+
+[![Ver demo de Enki](docs/images/demo-poster.png)](docs/demo.mp4)
+
+[Ver o descargar la demo en vídeo (MP4, 29 s)](docs/demo.mp4)
 
 ---
 
@@ -22,102 +30,97 @@ Enki es una app nativa de macOS para hablar con tus agentes de IA desde cualquie
 - **Búsqueda en el Mac**: encuentra apps y archivos con rapidez (Spotlight y atajos locales).
 - **Atajos locales** sin pasar por el modelo: “abre Safari”, “abre el navegador y busca…”, “muéstrame… / señala…”, “abre ajustes del sistema”, etc.
 - **Control en pantalla**: lápiz para marcar zonas y señalización guiada.
-- **Sesión con OpenCode**: usa tu sesión/agente de OpenCode; autonomía configurable (completa/parcial/mínima).
+- **Sesión con OpenCode**: elige agente y sesión (continuar una existente o crear una nueva), con autonomía configurable (completa/parcial/mínima).
 - **Privacidad práctica**: capturas solo bajo demanda y sin retención más allá del turno.
 
 ---
 
-## Interfaz (capturas)
+## Interfaz
 
-A continuación se muestran imágenes de referencia de la app (ubicadas en `assets/` y `Ui ejemplos/` del repositorio, cuando estén disponibles).
+### Modo voz — tu voz (onda roja)
 
-### Avatar / identidad visual
+Se activa con **⌃fn**. La onda responde al micrófono; el lápiz abre el lienzo de señalización y el cuadrado detiene el turno.
 
-<p align="center">
-  <img src="assets/avatar.png" alt="Avatar de Enki" width="160" />
-</p>
+![Modo voz con onda roja](docs/images/voice.png)
 
-### Modo voz (píldora)
+### Modo voz — respuesta del agente (onda verde)
 
-- Se activa con **⌃fn**. La onda responde al micrófono y al habla del agente.
-- Colores de onda configurables en Ajustes (usuario/agente).
-- Desde la onda puedes pasar a **modo texto** con un clic.
+Mientras el agente responde, la onda se tiñe con el color del agente. Ambos colores se configuran en Ajustes.
 
-![Referencia modo voz](assets/avatar.png)
+![Modo voz con onda verde](docs/images/voice-green.png)
 
-### Modo texto y búsqueda
+### Modo texto
 
-- Se activa con **⇧⌃fn** o desde el modo voz.
-- Buscador de apps y archivos del Mac con resultados inmediatos.
+Se activa con **⇧⌃fn** o haciendo clic en la onda. La misma píldora se convierte en campo de texto.
 
-![Referencia modo texto/búsqueda](assets/avatar.png)
+![Modo texto](docs/images/text.png)
+
+### Buscador de apps y archivos
+
+Escribe para buscar aplicaciones y archivos del Mac, con vista previa y resultados inmediatos.
+
+![Buscador de apps y archivos](docs/images/search.png)
 
 ### Ajustes
 
-- Apariencia (colores, opacidad, posición), voz (idioma, voz del sistema, velocidad), sesión, autonomía y permisos.
+Apariencia (cristal, opacidad, desenfoque, posición, colores, avatar), voz (idioma, voz del sistema, velocidad), sesión, permisos y autonomía.
 
-![Referencia ajustes](assets/avatar.png)
-
-> **Nota:** si tienes capturas reales de pantalla, colócalas en una carpeta (por ejemplo `docs/images/`) y reemplaza las rutas anteriores. Un video corto de demostración también puede añadirse más adelante (por ejemplo `docs/demo.mp4`).
+![Ajustes de Enki](docs/images/settings.png)
 
 ---
 
 ## Requisitos
 
-- macOS 13+ (probado en macOS recientes).
-- Flujo recomendado:
-  - [OpenCode](https://opencode.ai) instalado (`opencode` en PATH).
-  - `whisper-cli` (whisper.cpp) para dictado.
-  - `sox` para remuestreo de audio (opcional, recomendado).
-  - Modelo Whisper, por ejemplo `ggml-small-q5_1.bin` en `~/Library/Application Support/Enki/models/`.
+- macOS 13 o superior (Apple Silicon).
+- [OpenCode](https://opencode.ai)
+- `whisper-cli` (whisper.cpp) para dictado local.
+- `sox` para remuestreo de audio (recomendado).
+- Modelo Whisper `ggml-small-q5_1.bin` (~190 MB).
 
-En el **primer arranque**, Enki muestra un asistente de configuración inicial (onboarding) para guiar permisos y ajustes básicos.
+No hace falta prepararlos a mano: el **asistente de primer arranque** los detecta y, si existe Homebrew, instala lo que falte y descarga el modelo automáticamente.
 
 ---
 
 ## Instalación
 
-### Opción A: DMG (recomendado)
-
-1. Descarga **`Enki-0.0.1.dmg`** desde la sección [Releases](../../releases) de GitHub.
-2. Abre el DMG y arrastra **Enki.app** a **Aplicaciones**.
-3. Abre Enki desde **Aplicaciones**. La primera vez, macOS puede advertir por ser una app descargada.
-
-> Si aparece una advertencia de seguridad: **Ajustes del Sistema → Privacidad y seguridad** y permite abrir Enki.
-
-**Firma y autor:** Enki está desarrollado por **Maxasum.D.Hollow**. La app se distribuye como binario firmado de forma ad-hoc en builds locales; para distribución pública se recomienda firmar y notarizar con una identidad de Apple Developer.
-
-### Opción B: Homebrew (Cask)
-
-Ejemplo (si publicas un tap o cask):
+### Opción A — Homebrew (recomendado)
 
 ```bash
-# Ejemplo con tap propio
-brew tap TU_USUARIO/tap
+brew tap max-d-hollow/enki
+brew trust --tap max-d-hollow/enki
 brew install --cask enki
 ```
 
-También puedes instalar desde un cask local del repositorio tras generar el DMG:
+> Homebrew 7 exige confiar explícitamente en los taps de terceros antes de cargar su cask (`brew trust --tap …`).
 
-```bash
-brew install --cask ./Casks/enki.rb
-```
+Luego abre **Enki** desde Aplicaciones o Spotlight. El tap público está en [Max-D-Hollow/homebrew-enki](https://github.com/Max-D-Hollow/homebrew-enki).
 
-> Recuerda actualizar `version`, `url` y `sha256` en `Casks/enki.rb` cuando publiques una release.
+### Opción B — DMG
+
+1. Descarga **[Enki.dmg](https://github.com/Max-D-Hollow/Enki/releases/download/v0.0.1/Enki.dmg)** de la release **v0.0.1**.
+2. Ábrelo y arrastra **Enki.app** a **Aplicaciones**.
+3. Abre Enki desde **Aplicaciones**.
+
+La build se distribuye con **firma ad-hoc** (sin Apple Developer ID). La primera vez macOS puede mostrar un aviso de seguridad:
+
+- **Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente**, o
+- en Terminal: `xattr -dr com.apple.quarantine /Applications/Enki.app`
+
+**Desarrollado por Maxasum.D.Hollow.**
 
 ---
 
-## Primer arranque y permisos
+## Primer arranque
 
-En el primer inicio, Enki solicitará permisos de macOS (según uso):
+Al abrir Enki por primera vez se muestra el asistente de configuración:
 
-- **Micrófono** (dictado).
-- **Accesibilidad** (atajos ⌃fn / ⇧⌃fn).
-- **Grabación de pantalla** (señalización y lápiz).
+1. **Dependencias**: comprueba Homebrew, OpenCode, `whisper-cli`, `sox` y el modelo Whisper. Con un clic instala con Homebrew lo que falte y descarga el modelo mostrando el progreso. Si no hay Homebrew, copia el comando oficial al portapapeles y abre Terminal.
+2. **Permisos de macOS**: micrófono, accesibilidad, grabación de pantalla, acceso total al disco y automatización, con estado en vivo y accesos directos a Ajustes del Sistema.
+3. **Agente y sesión de OpenCode**: lista los agentes existentes, permite crear uno dedicado (`~/.config/opencode/agents/<nombre>.md`) y elegir entre continuar una sesión existente o crear una nueva con su nombre.
+4. **Preferencias iniciales**: idioma de respuesta y autonomía.
+5. **Resumen** y «Empezar a usar Enki».
 
-También puede pedir **Automatización** al controlar otras apps.
-
-Datos en: `~/Library/Application Support/Enki/`.
+Todo se guarda en `~/Library/Application Support/Enki/` (`data/config.json`, `logs/enki.log`, etc.).
 
 ---
 
@@ -128,6 +131,7 @@ Datos en: `~/Library/Application Support/Enki/`.
 | Hablar con Enki | Pulsa **⌃fn**, habla, pulsa **⌃fn** de nuevo para enviar (o espera silencio según ajustes). |
 | Escribir | Pulsa **⇧⌃fn** o haz clic en la onda. |
 | Buscar apps/archivos | Abre modo texto/búsqueda y escribe. |
+| Señalar / dibujar | Botón de lápiz en la píldora o menú de barra. |
 | Ajustes | Engranaje en la píldora o menú de barra. |
 
 Ejemplos de comandos locales: “abre Safari”, “abre el navegador y busca recetas”, “muéstrame el botón Guardar”, “abre ajustes del sistema”, “modo texto”.
@@ -137,24 +141,25 @@ Ejemplos de comandos locales: “abre Safari”, “abre el navegador y busca re
 ## Desarrollo (compilar desde fuente)
 
 ```bash
-git clone <tu-repo>
+git clone https://github.com/Max-D-Hollow/Enki.git
 cd Enki
-./enki.sh
+./enki.sh                 # compila, firma ad-hoc y abre la app
+./enki.sh --build-only    # solo compila y firma
 ```
 
-El script compila con `swiftc`, genera `bin/Enki.app`, copia recursos e icono y abre la app. Requiere Xcode Command Line Tools.
+El script compila con `swiftc`, genera `bin/Enki.app`, copia recursos e icono y firma. Requiere Xcode Command Line Tools.
 
-Para generar un DMG local:
+Para generar el DMG de release:
 
 ```bash
-./scripts/make_dmg.sh
+./scripts/make_dmg.sh     # crea dist/Enki.dmg con Enki.app + enlace a Aplicaciones
 ```
 
 ---
 
 ## Documentación
 
-En `docs/`: producto, arquitectura, decisiones, roadmap e integración histórica.
+En `docs/`: producto, arquitectura, decisiones, roadmap e integración histórica. La demo en vídeo está en `docs/demo.mp4` y las imágenes en `docs/images/`.
 
 ---
 
@@ -162,6 +167,4 @@ En `docs/`: producto, arquitectura, decisiones, roadmap e integración históric
 
 **Maxasum.D.Hollow**
 
-## Licencia
-
-Por definir (añade un archivo `LICENSE` si aplica).
+Copyright © Maxasum.D.Hollow. Todos los derechos reservados.
