@@ -19,9 +19,11 @@ Enki es una app nativa de macOS para hablar con tus agentes de IA desde cualquie
 
 [![Ver demo de Enki](docs/images/demo-poster.png)](docs/demo.mp4)
 
-[Ver o descargar la demo en vídeo (MP4, 29 s)](docs/demo.mp4)
 
-https://github.com/user-attachments/assets/5799eec1-6739-4dd6-a132-bb8ef75444a4
+[
+https://github.com/user-attachments/assets/5799eec1-6739-4dd6-a132-bb8ef75444a4](https://private-user-images.githubusercontent.com/245578872/745834970-5799eec1-6739-4dd6-a132-bb8ef75444a4.mp4?jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbSIsImtleSI6ImtleTUiLCJleHAiOjE3OTc0NzQyMjcsIm5iZiI6MTc5NzQ3MzkyNywicGF0aCI6Ii8yNDU1Nzg4NzIvNzQ1ODM0OTcwLTU3OTllZWMxLTY3MzktNGRkNi1hMTMyLWJiOGVmNzU0NDRhNC5tcDQ_WC1BbXotQWxnb3JpdGhtPUFXUzQtSE1BQy1TSEEyNTYmWC1BbXotQ3JlZGVudGlhbD1BS0lBVkNPRFlMU0E1M1BRSzRaQSUyRjIwMjYxMjE3JTJGdXMtZWFzdC0xJTJGczMlMkZhd3M0X3JlcXVlc3QmWC1BbXotRGF0ZT0yMDI2MTIxN1QwMjE4NDdaJlgtQW16LUV4cGlyZXM9MzAwJlgtQW16LVNpZ25hdHVyZT0wNzQ0MTdiZjYwMzJhY2I1NWViNjk3OWRmOWYwOTNmMzE5MzA1ZGFkZmYxYTNkZDUxYmNmZGRiZGZmN2ZiYmY3JlgtQW16LVNpZ25lZEhlYWRlcnM9aG9zdCZyZXNwb25zZS1jb250ZW50LXR5cGU9dmlkZW8lMkZtcDQifQ.F3cZHeANg8_WaZQLDWsb7hNgO6SL2rj0GCwsyYtGvn0)
+
+
 ---
 
 ## Qué hace Enki
