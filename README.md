@@ -17,8 +17,9 @@ Enki es una app nativa de macOS para hablar con tus agentes de IA desde cualquie
 
 ## Demo
 
+[![Vista previa de la demo de Enki](docs/images/demo-preview.gif)](docs/Enki.mp4)
 
-
+[Ver o descargar la demo completa en vídeo (MP4, 51 s)](docs/Enki.mp4)
 
 ---
 
@@ -158,7 +159,7 @@ Para generar el DMG de release:
 
 ## Documentación
 
-En `docs/`: producto, arquitectura, decisiones, roadmap e integración histórica. La demo en vídeo está en `docs/demo.mp4` y las imágenes en `docs/images/`.
+En `docs/`: producto, arquitectura, decisiones, roadmap e integración histórica. La demo en vídeo está en `docs/Enki.mp4` y las imágenes en `docs/images/`.
 
 ---
 
