@@ -18,8 +18,11 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 
 # Contenido tipico de instalacion: Enki.app + enlace a Aplicaciones.
-cp -R "$APP" "$STAGE/Enki.app"
+ditto --norsrc --noextattr "$APP" "$STAGE/Enki.app"
 chmod -R u+rwX,go+rX "$STAGE/Enki.app"
+# Sin AppleDouble ni metadatos que rompan la firma dentro del volumen.
+find "$STAGE/Enki.app" \( -name '._*' -o -name '.DS_Store' \) -delete
+xattr -cr "$STAGE/Enki.app"
 ln -s /Applications "$STAGE/Applications"
 
 echo "Creando DMG en ${DMG}..."

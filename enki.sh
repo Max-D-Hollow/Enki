@@ -18,12 +18,22 @@ if [ -f "$ROOT/assets/AppIcon.icns" ]; then
   cp "$ROOT/assets/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 fi
 
+# Los AppleDouble (._*) que crea el volumen al copiar recursos invalidan la
+# firma («resource fork, Finder information, or similar detritus not allowed»)
+# y macOS acaba mostrando «Enki está dañada y no se puede abrir».
+find "$APP" \( -name '._*' -o -name '.DS_Store' \) -delete
+xattr -cr "$APP"
+
 # Firma ad-hoc con requisito por identificador: si el requisito fuese el cdhash
 # (lo que hace `codesign -s -` por defecto), macOS invalidaría el permiso de
 # Grabación de pantalla en cada recompilación y lo volvería a pedir en bucle.
-codesign --force --deep --sign - \
+codesign --force --sign - \
+  --identifier dev.maxasum.invocacion \
   --requirements '=designated => identifier "dev.maxasum.invocacion"' \
-  "$APP" >/dev/null 2>&1 || true
+  "$APP"
+# En volúmenes sin xattrs nativos, firmar recrea los AppleDouble; fuera.
+find "$APP" \( -name '._*' -o -name '.DS_Store' \) -delete
+codesign --verify --deep --strict "$APP"
 
 # Compilar no reinicia nada: si ya corre, se cierra para abrir el binario nuevo.
 # El patrón no depende de la ruta: sobrevive a mover el proyecto de carpeta.
