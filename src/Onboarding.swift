@@ -468,50 +468,81 @@ struct OnboardingView: View {
     var paths: Paths
     var onFinish: () -> Void
 
-    private let accent = Color(red: 0.21, green: 0.88, blue: 0.48)
+    private let accent = EnkiTheme.Palette.agent
+    private let stepTitles = ["Dependencias", "Permisos", "Agente y sesión", "Preferencias", "Listo"]
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.08, green: 0.08, blue: 0.10),
-                                    Color(red: 0.12, green: 0.12, blue: 0.14)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                .ignoresSafeArea()
+            EnkiTheme.Palette.base
+            EnkiGlassBackdrop(accent: accent, dim: 1)
             VStack(alignment: .leading, spacing: 16) {
                 header
-                Divider().overlay(Color.white.opacity(0.15))
-                ScrollView {
+                hairline
+                ScrollView(.vertical, showsIndicators: false) {
                     stepContent
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.bottom, 4)
                 }
-                Divider().overlay(Color.white.opacity(0.15))
+                hairline
                 footer
             }
             .padding(26)
             .frame(width: 700, height: 600)
         }
+        .preferredColorScheme(.dark)
         .onAppear {
             if model.step == 1 { model.beginPermissionPolling() }
             if model.step == 2 { model.loadAgentsAndSessions() }
         }
     }
 
+    private var hairline: some View {
+        Rectangle()
+            .fill(LinearGradient(colors: [Color.clear,
+                                           Color.white.opacity(0.12),
+                                           Color.clear],
+                                 startPoint: .leading, endPoint: .trailing))
+            .frame(height: 1)
+    }
+
     private var header: some View {
-        HStack(spacing: 12) {
-            Image(nsImage: NSImage(contentsOf: Bundle.main.bundleURL
-                .appendingPathComponent("Contents/Resources/avatar.png")) ?? NSImage())
-                .resizable()
-                .frame(width: 44, height: 44)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+        HStack(spacing: 14) {
+            Group {
+                if let img = NSImage(contentsOf: Bundle.main.bundleURL
+                    .appendingPathComponent("Contents/Resources/avatar.png")) {
+                    Image(nsImage: img).resizable().scaledToFill()
+                } else {
+                    Image(systemName: "sparkles")
+                        .font(EnkiTheme.Typo.title(20))
+                        .foregroundStyle(accent)
+                }
+            }
+            .frame(width: 46, height: 46)
+            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .strokeBorder(accent.opacity(0.38), lineWidth: 1)
+            )
+            .shadow(color: accent.opacity(0.30), radius: 12)
+
             VStack(alignment: .leading, spacing: 2) {
                 Text("Bienvenido a Enki")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(.white)
-                Text("Configuración inicial · paso \(model.step + 1) de 5")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.white.opacity(0.6))
+                    .font(EnkiTheme.Typo.title(22))
+                    .foregroundStyle(EnkiTheme.Palette.textPrimary)
+                Text("Configuración inicial · paso \(model.step + 1) de 5 · \(stepTitles[min(model.step, 4)])")
+                    .font(EnkiTheme.Typo.caption(12.5))
+                    .foregroundStyle(EnkiTheme.Palette.textTertiary)
             }
             Spacer()
+            HStack(spacing: 5) {
+                ForEach(0..<5, id: \.self) { i in
+                    Capsule()
+                        .fill(i == model.step
+                              ? accent
+                              : (i < model.step ? accent.opacity(0.45) : Color.white.opacity(0.12)))
+                        .frame(width: i == model.step ? 20 : 7, height: 5)
+                }
+            }
         }
     }
 
@@ -527,10 +558,10 @@ struct OnboardingView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             if model.step > 0 && !model.installing {
                 Button("Atrás") { go(model.step - 1) }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(EnkiSecondaryButtonStyle())
             }
             Spacer()
             switch model.step {
@@ -540,26 +571,25 @@ struct OnboardingView: View {
                         model.allowSkipDeps = true
                         go(1)
                     }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .buttonStyle(EnkiSecondaryButtonStyle())
+                    .font(EnkiTheme.Typo.caption(11))
                 }
                 Button("Continuar") { go(1) }
-                    .buttonStyle(.borderedProminent)
-                    .tint(accent)
+                    .buttonStyle(EnkiPrimaryButtonStyle(tint: accent))
                     .disabled(model.installing || model.checking || (!model.depStatus.ready && !model.allowSkipDeps))
+                    .opacity(model.installing || model.checking || (!model.depStatus.ready && !model.allowSkipDeps) ? 0.42 : 1)
             case 1:
                 Button("Continuar") { go(2) }
-                    .buttonStyle(.borderedProminent).tint(accent)
+                    .buttonStyle(EnkiPrimaryButtonStyle(tint: accent))
             case 2:
                 Button("Continuar") { go(3) }
-                    .buttonStyle(.borderedProminent).tint(accent)
+                    .buttonStyle(EnkiPrimaryButtonStyle(tint: accent))
             case 3:
                 Button("Continuar") { go(4) }
-                    .buttonStyle(.borderedProminent).tint(accent)
+                    .buttonStyle(EnkiPrimaryButtonStyle(tint: accent))
             default:
                 Button("Empezar a usar Enki") { onFinish() }
-                    .buttonStyle(.borderedProminent).tint(accent)
+                    .buttonStyle(EnkiPrimaryButtonStyle(tint: accent))
             }
         }
     }
@@ -575,89 +605,120 @@ struct OnboardingView: View {
         model.step = destination
     }
 
+    private func stepTitle(_ title: String, _ subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title)
+                .font(EnkiTheme.Typo.title(17))
+                .foregroundStyle(EnkiTheme.Palette.textPrimary)
+            Text(subtitle)
+                .font(EnkiTheme.Typo.body(12))
+                .foregroundStyle(EnkiTheme.Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     // MARK: Dependencias
 
     private var depsStep: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Dependencias")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.white)
-            Text("Enki usa estas herramientas para escuchar, entender y actuar. Pulsa «Instalar lo que falte» y se instalarán con Homebrew y se descargará el modelo de voz automáticamente.")
-                .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.7))
-                .fixedSize(horizontal: false, vertical: true)
+            stepTitle("Dependencias",
+                      "Enki usa estas herramientas para escuchar, entender y actuar. Pulsa «Instalar lo que falte» y se instalarán con Homebrew y se descargará el modelo de voz automáticamente.")
 
-            VStack(alignment: .leading, spacing: 10) {
-                depRow("Homebrew", ok: model.depStatus.hasBrew, optional: model.depStatus.hasBrew,
-                       hint: "Gestor de paquetes para instalar lo que falte.")
-                depRow("OpenCode (opencode)", ok: model.depStatus.hasOpenCode, optional: false,
-                       hint: "Motor de agentes. Fórmula: opencode")
-                depRow("whisper-cli", ok: model.depStatus.hasWhisper, optional: false,
-                       hint: "Dictado local con whisper.cpp. Fórmula: whisper-cpp")
-                depRow("Modelo Whisper (≈190 MB)", ok: model.depStatus.hasModel, optional: false,
-                       hint: "ggml-small-q5_1.bin en ~/Library/Application Support/Enki/models/")
-                depRow("sox", ok: model.depStatus.hasSox, optional: true,
-                       hint: "Remuestreo de audio (recomendado). Fórmula: sox")
+            EnkiCard(padding: 14) {
+                VStack(alignment: .leading, spacing: 11) {
+                    depRow("Homebrew", ok: model.depStatus.hasBrew, optional: model.depStatus.hasBrew,
+                           hint: "Gestor de paquetes para instalar lo que falte.")
+                    depRow("OpenCode (opencode)", ok: model.depStatus.hasOpenCode, optional: false,
+                           hint: "Motor de agentes. Fórmula: opencode")
+                    depRow("whisper-cli", ok: model.depStatus.hasWhisper, optional: false,
+                           hint: "Dictado local con whisper.cpp. Fórmula: whisper-cpp")
+                    depRow("Modelo Whisper (≈190 MB)", ok: model.depStatus.hasModel, optional: false,
+                           hint: "ggml-small-q5_1.bin en ~/Library/Application Support/Enki/models/")
+                    depRow("sox", ok: model.depStatus.hasSox, optional: true,
+                           hint: "Remuestreo de audio (recomendado). Fórmula: sox")
+                }
             }
 
             HStack(spacing: 10) {
                 Button(model.installing ? "Instalando…" : (model.depStatus.allReady ? "Todo instalado" : "Instalar lo que falte")) {
                     model.installMissing(paths: paths)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(accent)
+                .buttonStyle(EnkiPrimaryButtonStyle(tint: accent))
                 .disabled(model.installing || model.checking || model.depStatus.allReady || !model.depStatus.hasBrew)
+                .opacity(model.installing || model.checking || model.depStatus.allReady || !model.depStatus.hasBrew ? 0.42 : 1)
 
                 Button(model.checking ? "Comprobando…" : "Comprobar de nuevo") {
                     model.refreshDeps(paths: paths)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(EnkiSecondaryButtonStyle())
                 .disabled(model.installing || model.checking)
+                .opacity(model.installing || model.checking ? 0.42 : 1)
 
                 if model.depStatus.ready && !model.depStatus.hasSox {
                     Label("Principal listo", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green).font(.system(size: 12))
+                        .foregroundStyle(EnkiTheme.Palette.success)
+                        .font(EnkiTheme.Typo.caption(12))
                 }
             }
 
             if !model.depStatus.hasBrew && !model.checking {
                 HStack(alignment: .center, spacing: 10) {
                     Text("Homebrew no está instalado. Copia el comando oficial y ejecútalo en Terminal; después vuelve y comprueba.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.yellow.opacity(0.85))
+                        .font(EnkiTheme.Typo.caption(11))
+                        .foregroundStyle(EnkiTheme.Palette.warning)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     Button("Copiar comando y abrir Terminal") { model.openBrewTerminal() }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(EnkiSecondaryButtonStyle())
                 }
+                .padding(12)
+                .background(
+                    RoundedRectangle(cornerRadius: EnkiTheme.Radius.card, style: .continuous)
+                        .fill(EnkiTheme.Palette.warning.opacity(0.08))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: EnkiTheme.Radius.card, style: .continuous)
+                        .strokeBorder(EnkiTheme.Palette.warning.opacity(0.20), lineWidth: 1)
+                )
             }
 
             if model.installing || !model.installStatus.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    if model.installing {
-                        if let p = model.installProgress {
-                            ProgressView(value: p).tint(accent)
-                        } else {
-                            ProgressView().tint(accent)
+                EnkiCard(padding: 12) {
+                    VStack(alignment: .leading, spacing: 7) {
+                        if model.installing {
+                            if let p = model.installProgress {
+                                ProgressView(value: p).tint(accent)
+                            } else {
+                                ProgressView().tint(accent)
+                            }
                         }
+                        Text(model.installStatus)
+                            .font(EnkiTheme.Typo.caption(11))
+                            .foregroundStyle(EnkiTheme.Palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Text(model.installStatus)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.65))
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
+        .tint(accent)
     }
 
     private func depRow(_ title: String, ok: Bool, optional: Bool, hint: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: ok ? "checkmark.circle.fill" : (optional ? "minus.circle" : "xmark.circle"))
-                .foregroundStyle(ok ? .green : (optional ? .yellow : .orange))
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(ok ? EnkiTheme.Palette.success
+                                    : (optional ? EnkiTheme.Palette.warning : EnkiTheme.Palette.danger))
+                .padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundStyle(.white).font(.system(size: 13, weight: .medium))
-                Text(hint).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                Text(title)
+                    .foregroundStyle(EnkiTheme.Palette.textPrimary)
+                    .font(EnkiTheme.Typo.label(13))
+                Text(hint)
+                    .font(EnkiTheme.Typo.caption(11))
+                    .foregroundStyle(EnkiTheme.Palette.textTertiary)
             }
+            Spacer(minLength: 0)
         }
     }
 
@@ -667,212 +728,255 @@ struct OnboardingView: View {
         let granted = [model.perms.mic, model.perms.access, model.perms.screen, model.perms.disk]
             .filter { $0 }.count
         return VStack(alignment: .leading, spacing: 14) {
-            Text("Permisos de macOS")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.white)
-            Text("Concede todos los permisos para que Enki funcione al 100 %: dictado, atajos, señalización y búsqueda en todo el disco. El estado se actualiza solo.")
-                .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.7))
-                .fixedSize(horizontal: false, vertical: true)
+            stepTitle("Permisos de macOS",
+                      "Concede todos los permisos para que Enki funcione al 100 %: dictado, atajos, señalización y búsqueda en todo el disco. El estado se actualiza solo.")
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
                 permRow("Micrófono", "Dictado por voz.", granted: model.perms.mic) {
                     if model.perms.mic {
-                        Text("Concedido").font(.system(size: 11)).foregroundStyle(.green)
+                        grantedBadge
                     } else {
-                        Button("Solicitar") { model.requestMicrophone() }.buttonStyle(.bordered)
+                        Button("Solicitar") { model.requestMicrophone() }
+                            .buttonStyle(EnkiPrimaryButtonStyle(tint: accent))
                     }
                 }
                 permRow("Accesibilidad", "Atajos globales ⌃fn y ⇧⌃fn.", granted: model.perms.access) {
                     if model.perms.access {
-                        Text("Concedido").font(.system(size: 11)).foregroundStyle(.green)
+                        grantedBadge
                     } else {
                         HStack(spacing: 6) {
-                            Button("Solicitar") { model.requestAccessibility() }.buttonStyle(.bordered)
-                            Button("Abrir") { openPrivacy("access") }.buttonStyle(.bordered)
+                            Button("Solicitar") { model.requestAccessibility() }
+                                .buttonStyle(EnkiPrimaryButtonStyle(tint: accent))
+                            Button("Abrir") { openPrivacy("access") }
+                                .buttonStyle(EnkiSecondaryButtonStyle())
                         }
                     }
                 }
                 permRow("Grabación de pantalla", "Señalar, dibujar y leer texto en pantalla.", granted: model.perms.screen) {
                     if model.perms.screen {
-                        Text("Concedido").font(.system(size: 11)).foregroundStyle(.green)
+                        grantedBadge
                     } else {
                         HStack(spacing: 6) {
-                            Button("Solicitar") { model.requestScreen() }.buttonStyle(.bordered)
-                            Button("Abrir") { openPrivacy("screen") }.buttonStyle(.bordered)
+                            Button("Solicitar") { model.requestScreen() }
+                                .buttonStyle(EnkiPrimaryButtonStyle(tint: accent))
+                            Button("Abrir") { openPrivacy("screen") }
+                                .buttonStyle(EnkiSecondaryButtonStyle())
                         }
                     }
                 }
                 permRow("Acceso total al disco", "Buscar en iCloud y en todo el Mac.", granted: model.perms.disk) {
                     if model.perms.disk {
-                        Text("Concedido").font(.system(size: 11)).foregroundStyle(.green)
+                        grantedBadge
                     } else {
-                        Button("Abrir ajustes") { openPrivacy("disk") }.buttonStyle(.bordered)
+                        Button("Abrir ajustes") { openPrivacy("disk") }
+                            .buttonStyle(EnkiSecondaryButtonStyle())
                     }
                 }
                 permRow("Automatización", "Controlar otras apps cuando se lo pidas.", granted: false) {
-                    Button("Abrir ajustes") { openPrivacy("automation") }.buttonStyle(.bordered)
+                    Button("Abrir ajustes") { openPrivacy("automation") }
+                        .buttonStyle(EnkiSecondaryButtonStyle())
                 }
             }
 
-            HStack {
+            HStack(spacing: 10) {
                 Text("\(granted) de 4 permisos comprobables concedidos. Algunos cambios requieren reiniciar Enki.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .font(EnkiTheme.Typo.caption(11))
+                    .foregroundStyle(EnkiTheme.Palette.textTertiary)
                 Spacer()
                 Button("Actualizar estado") { model.refreshPermissions() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .buttonStyle(EnkiSecondaryButtonStyle())
             }
         }
+        .tint(accent)
+    }
+
+    private var grantedBadge: some View {
+        Label("Concedido", systemImage: "checkmark.circle.fill")
+            .font(EnkiTheme.Typo.caption(11.5))
+            .foregroundStyle(EnkiTheme.Palette.success)
     }
 
     private func permRow<Actions: View>(_ title: String, _ desc: String, granted: Bool,
                                         @ViewBuilder actions: () -> Actions) -> some View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: granted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                .foregroundStyle(granted ? .green : .orange)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(granted ? EnkiTheme.Palette.success : EnkiTheme.Palette.warning)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundStyle(.white).font(.system(size: 13, weight: .medium))
-                Text(desc).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                Text(title)
+                    .foregroundStyle(EnkiTheme.Palette.textPrimary)
+                    .font(EnkiTheme.Typo.label(13))
+                Text(desc)
+                    .font(EnkiTheme.Typo.caption(11))
+                    .foregroundStyle(EnkiTheme.Palette.textTertiary)
             }
-            Spacer()
+            Spacer(minLength: 8)
             actions()
         }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: EnkiTheme.Radius.card, style: .continuous)
+                .fill(EnkiTheme.Palette.card)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: EnkiTheme.Radius.card, style: .continuous)
+                .strokeBorder(EnkiTheme.Palette.stroke, lineWidth: 1)
+        )
     }
 
     // MARK: Agente y sesión
 
     private var agentStep: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Agente y sesión (OpenCode)")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.white)
-            Text("Elige con qué agente de OpenCode hablará Enki y si continuará una sesión existente o empezará una nueva.")
-                .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.7))
-                .fixedSize(horizontal: false, vertical: true)
+            stepTitle("Agente y sesión (OpenCode)",
+                      "Elige con qué agente de OpenCode hablará Enki y si continuará una sesión existente o empezará una nueva.")
 
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
-                    Text("Agente").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.75))
-                    Picker("", selection: $model.agentID) {
-                        Text("Predeterminado de OpenCode").tag("")
-                        ForEach(model.agents) { a in
-                            Text(a.id == a.name ? a.id : "\(a.name) (\(a.id))").tag(a.id)
+            EnkiCard(padding: 14) {
+                VStack(alignment: .leading, spacing: 10) {
+                    EnkiSectionLabel(text: "Agente")
+                    HStack(spacing: 10) {
+                        Text("Agente")
+                            .font(EnkiTheme.Typo.label(12))
+                            .foregroundStyle(EnkiTheme.Palette.textSecondary)
+                        Picker("", selection: $model.agentID) {
+                            Text("Predeterminado de OpenCode").tag("")
+                            ForEach(model.agents) { a in
+                                Text(a.id == a.name ? a.id : "\(a.name) (\(a.id))").tag(a.id)
+                            }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: 300, alignment: .leading)
+                        if model.agentsLoading {
+                            ProgressView().controlSize(.small).tint(accent)
+                        }
+                        Spacer(minLength: 0)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(maxWidth: 320)
-                    if model.agentsLoading { ProgressView().controlSize(.small) }
-                }
-                if let selected = model.agents.first(where: { $0.id == model.agentID }),
-                   !selected.detail.isEmpty {
-                    Text(selected.detail)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.5))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                HStack(spacing: 8) {
-                    TextField("enki", text: $model.newAgentName)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 160)
-                    Button("Crear agente dedicado") { model.createAgent() }
-                        .buttonStyle(.bordered)
-                    Text("(se guarda en ~/.config/opencode/agents/)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.4))
-                }
-                if !model.agentMessage.isEmpty {
-                    Text(model.agentMessage)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.65))
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let selected = model.agents.first(where: { $0.id == model.agentID }),
+                       !selected.detail.isEmpty {
+                        Text(selected.detail)
+                            .font(EnkiTheme.Typo.caption(11))
+                            .foregroundStyle(EnkiTheme.Palette.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack(spacing: 8) {
+                        TextField("enki", text: $model.newAgentName)
+                            .enkiField()
+                            .frame(width: 170)
+                        Button("Crear agente dedicado") { model.createAgent() }
+                            .buttonStyle(EnkiSecondaryButtonStyle())
+                        Text("(se guarda en ~/.config/opencode/agents/)")
+                            .font(EnkiTheme.Typo.caption(10.5))
+                            .foregroundStyle(EnkiTheme.Palette.textFaint)
+                    }
+                    if !model.agentMessage.isEmpty {
+                        Text(model.agentMessage)
+                            .font(EnkiTheme.Typo.caption(11))
+                            .foregroundStyle(EnkiTheme.Palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
 
-            Divider().overlay(Color.white.opacity(0.12))
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
-                    Text("Sesión").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.75))
-                    Picker("", selection: Binding(get: { model.sessionChoice },
-                                                 set: { model.selectSession($0) })) {
-                        Text("Crear una sesión nueva").tag("__new__")
-                        ForEach(model.sessions) { s in
-                            Text("\(s.title) · \(String(s.id.prefix(14)))").tag(s.id)
+            EnkiCard(padding: 14) {
+                VStack(alignment: .leading, spacing: 10) {
+                    EnkiSectionLabel(text: "Sesión")
+                    HStack(spacing: 10) {
+                        Text("Sesión")
+                            .font(EnkiTheme.Typo.label(12))
+                            .foregroundStyle(EnkiTheme.Palette.textSecondary)
+                        Picker("", selection: Binding(get: { model.sessionChoice },
+                                                     set: { model.selectSession($0) })) {
+                            Text("Crear una sesión nueva").tag("__new__")
+                            ForEach(model.sessions) { s in
+                                Text("\(s.title) · \(String(s.id.prefix(14)))").tag(s.id)
+                            }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: 400, alignment: .leading)
+                        if model.sessionsLoading {
+                            ProgressView().controlSize(.small).tint(accent)
+                        }
+                        Spacer(minLength: 0)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(maxWidth: 420)
-                    if model.sessionsLoading { ProgressView().controlSize(.small) }
+                    HStack(spacing: 10) {
+                        Text("Nombre")
+                            .font(EnkiTheme.Typo.label(12))
+                            .foregroundStyle(EnkiTheme.Palette.textSecondary)
+                        TextField("ENKI", text: $model.sessionName)
+                            .enkiField()
+                            .frame(width: 260)
+                        Spacer(minLength: 0)
+                    }
+                    Text(model.sessionChoice == "__new__"
+                         ? "Se creará una sesión nueva con ese nombre la primera vez que hables con Enki."
+                         : "Enki continuará la sesión seleccionada y mantendrá su historial.")
+                        .font(EnkiTheme.Typo.caption(11))
+                        .foregroundStyle(EnkiTheme.Palette.textTertiary)
+                    Button(model.agentsLoading || model.sessionsLoading ? "Recargando…" : "Recargar agentes y sesiones") {
+                        model.loadAgentsAndSessions()
+                    }
+                    .buttonStyle(EnkiSecondaryButtonStyle())
+                    .disabled(model.agentsLoading || model.sessionsLoading)
+                    .opacity(model.agentsLoading || model.sessionsLoading ? 0.42 : 1)
                 }
-                HStack(spacing: 10) {
-                    Text("Nombre").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.75))
-                    TextField("ENKI", text: $model.sessionName)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 260)
-                }
-                if model.sessionChoice == "__new__" {
-                    Text("Se creará una sesión nueva con ese nombre la primera vez que hables con Enki.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.45))
-                } else {
-                    Text("Enki continuará la sesión seleccionada y mantendrá su historial.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.45))
-                }
-                Button(model.agentsLoading || model.sessionsLoading ? "Recargando…" : "Recargar agentes y sesiones") {
-                    model.loadAgentsAndSessions()
-                }
-                .buttonStyle(.bordered)
-                .disabled(model.agentsLoading || model.sessionsLoading)
             }
         }
+        .tint(accent)
     }
 
     // MARK: Preferencias
 
     private var prefsStep: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Preferencias iniciales")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.white)
+            stepTitle("Preferencias iniciales",
+                      "Elige el idioma de respuesta y el nivel de autonomía con el que quieres empezar.")
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Idioma de respuesta").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.75))
-                Picker("Idioma de respuesta", selection: $model.language) {
-                    Text("Español").tag("es")
-                    Text("Català").tag("ca")
-                    Text("English").tag("en")
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(width: 320)
-            }
+            EnkiCard(padding: 16) {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("Idioma de respuesta")
+                            .font(EnkiTheme.Typo.label(12))
+                            .foregroundStyle(EnkiTheme.Palette.textSecondary)
+                        Picker("Idioma de respuesta", selection: $model.language) {
+                            Text("Español").tag("es")
+                            Text("Català").tag("ca")
+                            Text("English").tag("en")
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 320)
+                    }
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Autonomía").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.75))
-                Picker("Autonomía", selection: $model.autonomy) {
-                    Text("Completa").tag("full")
-                    Text("Parcial").tag("partial")
-                    Text("Mínima").tag("minimal")
+                    Rectangle().fill(EnkiTheme.Palette.stroke).frame(height: 1)
+
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("Autonomía")
+                            .font(EnkiTheme.Typo.label(12))
+                            .foregroundStyle(EnkiTheme.Palette.textSecondary)
+                        Picker("Autonomía", selection: $model.autonomy) {
+                            Text("Completa").tag("full")
+                            Text("Parcial").tag("partial")
+                            Text("Mínima").tag("minimal")
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 360)
+                        Text(autonomyDetail)
+                            .font(EnkiTheme.Typo.caption(11))
+                            .foregroundStyle(EnkiTheme.Palette.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(width: 360)
-                Text(autonomyDetail)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.5))
-                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Text("Puedes cambiar esto, la voz y los colores más adelante en Ajustes.")
-                .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.5))
+                .font(EnkiTheme.Typo.caption(11))
+                .foregroundStyle(EnkiTheme.Palette.textTertiary)
         }
+        .tint(accent)
     }
 
     private var autonomyDetail: String {
@@ -908,40 +1012,60 @@ struct OnboardingView: View {
         default: autonomyText = "Completa"
         }
         return VStack(alignment: .leading, spacing: 14) {
-            Label("Todo listo", systemImage: "checkmark.seal.fill")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.white)
-            Text("Enki ya está configurado. Pulsa «Empezar a usar Enki» para ponerte a trabajar.")
-                .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.7))
-
-            VStack(alignment: .leading, spacing: 8) {
-                summaryRow("Agente", agentText)
-                summaryRow("Sesión", sessionText)
-                summaryRow("Idioma", langText)
-                summaryRow("Autonomía", autonomyText)
-                summaryRow("Permisos", "\(granted) de 4 comprobables concedidos")
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark.seal.fill")
+                    .font(EnkiTheme.Typo.title(20))
+                    .foregroundStyle(accent)
+                Text("Todo listo")
+                    .font(EnkiTheme.Typo.title(17))
+                    .foregroundStyle(EnkiTheme.Palette.textPrimary)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white.opacity(0.05))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            Text("Enki ya está configurado. Pulsa «Empezar a usar Enki» para ponerte a trabajar.")
+                .font(EnkiTheme.Typo.body(12))
+                .foregroundStyle(EnkiTheme.Palette.textSecondary)
 
-            Text("Atajos: pulsa ⌃fn para hablar y ⇧⌃fn para escribir o buscar. El engranaje de la píldora abre Ajustes.")
-                .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.5))
+            EnkiCard(padding: 14) {
+                VStack(alignment: .leading, spacing: 10) {
+                    summaryRow("Agente", agentText)
+                    summaryRow("Sesión", sessionText)
+                    summaryRow("Idioma", langText)
+                    summaryRow("Autonomía", autonomyText)
+                    summaryRow("Permisos", "\(granted) de 4 comprobables concedidos")
+                }
+            }
+
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "keyboard")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(accent)
+                    .padding(.top, 1)
+                Text("Atajos: pulsa ⌃fn para hablar y ⇧⌃fn para escribir o buscar. El engranaje de la píldora abre Ajustes.")
+                    .font(EnkiTheme.Typo.caption(11))
+                    .foregroundStyle(EnkiTheme.Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: EnkiTheme.Radius.card, style: .continuous)
+                    .fill(EnkiTheme.Palette.card)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: EnkiTheme.Radius.card, style: .continuous)
+                    .strokeBorder(EnkiTheme.Palette.stroke, lineWidth: 1)
+            )
         }
     }
 
     private func summaryRow(_ label: String, _ value: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Text(label)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.45))
+                .font(EnkiTheme.Typo.caption(11))
+                .foregroundStyle(EnkiTheme.Palette.textTertiary)
                 .frame(width: 90, alignment: .leading)
             Text(value)
-                .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.85))
+                .font(EnkiTheme.Typo.body(12.5))
+                .foregroundStyle(EnkiTheme.Palette.textPrimary)
         }
     }
 }
@@ -983,7 +1107,8 @@ final class OnboardingWindowController {
         panel.title = "Enki · Configuración inicial"
         panel.isMovableByWindowBackground = true
         panel.isOpaque = true
-        panel.backgroundColor = NSColor(calibratedRed: 0.09, green: 0.09, blue: 0.11, alpha: 1)
+        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.backgroundColor = NSColor(calibratedRed: 0.031, green: 0.031, blue: 0.039, alpha: 1)
         panel.contentView = host
         panel.center()
         panel.makeKeyAndOrderFront(nil)

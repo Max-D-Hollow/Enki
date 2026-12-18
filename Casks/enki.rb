@@ -1,7 +1,7 @@
 # Enki — desarrollado por Maxasum.D.Hollow
 cask "enki" do
   version "0.0.1"
-  sha256 "935a3e5b2633bb8c657212138bffca4c29fefdd48b56ed8be07148fc70990668"
+  sha256 "45ecca240ccb774d2f5738f9dfb406b8f972ec06393a3e109eb7513c1991aac3"
 
   url "https://github.com/Max-D-Hollow/homebrew-enki/releases/download/v#{version}/Enki.dmg"
   name "Enki"

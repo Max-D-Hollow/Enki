@@ -139,10 +139,14 @@ final class SurfaceModel: ObservableObject {
         mode == .search && (launcher || !results.isEmpty)
     }
 
-    /// Alto exacto de la lista: filas de 44, separación de 2 y margen de 8 arriba y abajo.
+    /// Alto de la lista: filas de 44, separación de 2 y margen de 8 arriba y
+    /// abajo. Con una búsqueda sin resultados reserva espacio para el aviso.
     var listBoxHeight: CGFloat {
         let n = results.count
-        guard n > 0 else { return 0 }
+        if n == 0 {
+            let hasQuery = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            return mode == .search && hasQuery ? 74 : 0
+        }
         return CGFloat(n) * 44 + CGFloat(n - 1) * 2 + 16
     }
 
@@ -401,50 +405,90 @@ private struct AnswerHeightKey: PreferenceKey {
     }
 }
 
-/// La misma onda de la antigua píldora, ahora dentro de la superficie.
+/// La onda de la superficie: barras centradas con degradado, línea de puntos
+/// de fondo y un halo suave del color del estado. Dos capas superpuestas
+/// (usuario / agente) se funden con el cambio de fase para que el paso
+/// rojo↔verde sea continuo.
 private struct Waveform: View {
     @ObservedObject var wave: WaveModel
     let user: Color
     let agent: Color
+
+    private var usesAgent: Bool {
+        switch wave.phase {
+        case .thinking, .transcribing, .speaking: return true
+        default: return false
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            WaveLayer(wave: wave,
+                      tint: wave.phase == .error ? EnkiTheme.Palette.danger : user)
+                .opacity(usesAgent ? 0 : 1)
+            WaveLayer(wave: wave, tint: agent)
+                .opacity(usesAgent ? 1 : 0)
+        }
+        .animation(.easeInOut(duration: 0.30), value: wave.phase)
+    }
+}
+
+private struct WaveLayer: View {
+    @ObservedObject var wave: WaveModel
+    let tint: Color
 
     private var columns: Int { WaveModel.columns }
 
     var body: some View {
         Canvas { ctx, size in
             let gap = size.width / CGFloat(columns)
-            let barW = max(3, gap * 0.42)
+            let barW = max(2.5, gap * 0.38)
             let midY = size.height / 2
             var values = wave.levels.count == columns ? wave.levels
                 : [Float](repeating: 0.05, count: columns)
-            var tint = user
             var flat = false
             switch wave.phase {
-            case .speaking:
-                tint = agent
             case .thinking:
-                tint = agent
                 values = (0..<columns).map { i in
                     let t = Double(i) * 0.42 - Double(wave.tick) * 0.16
                     return Float(0.18 + 0.45 * (0.5 + 0.5 * sin(t)))
                 }
             case .transcribing:
-                tint = agent
                 values = values.map { $0 * 0.55 }
             case .idle, .error:
                 flat = true
                 values = values.map { _ in 0.05 }
-                if wave.phase == .error { tint = .red }
-            case .listening:
+            case .listening, .speaking:
                 break
             }
+
+            // Línea de puntos central, como en la referencia.
+            var dots = Path()
+            var x = gap * 0.25
+            while x < size.width {
+                dots.addEllipse(in: CGRect(x: x - 1, y: midY - 1, width: 2, height: 2))
+                x += max(4, gap * 0.5)
+            }
+            ctx.fill(dots, with: .color(tint.opacity(flat ? 0.10 : 0.24)))
+
+            ctx.addFilter(.shadow(color: tint.opacity(flat ? 0.18 : 0.55), radius: 5))
             for c in 0..<columns {
                 let a = CGFloat(max(0, min(1, values[c])))
-                let h = max(barW, 6 + a * 34)
+                let h = max(barW, 4 + a * 40)
                 let r = CGRect(x: gap * (CGFloat(c) + 0.5) - barW / 2,
                                y: midY - h / 2, width: barW, height: h)
-                let alpha: CGFloat = flat ? 0.22 : (0.35 + a * 0.65)
-                ctx.fill(Path(roundedRect: r, cornerRadius: barW / 2),
-                         with: .color(tint.opacity(alpha)))
+                let alpha: CGFloat = flat ? 0.24 : (0.40 + a * 0.60)
+                let gradient = Gradient(colors: [
+                    tint.opacity(alpha * 0.30),
+                    tint.opacity(alpha),
+                    Color.white.opacity(alpha * 0.85),
+                ])
+                ctx.fill(
+                    Path(roundedRect: r, cornerRadius: barW / 2),
+                    with: .linearGradient(gradient,
+                                          startPoint: CGPoint(x: r.midX, y: r.minY),
+                                          endPoint: CGPoint(x: r.midX, y: r.maxY))
+                )
             }
         }
     }
@@ -542,7 +586,7 @@ struct KeyField: NSViewRepresentable {
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none
-        f.font = .systemFont(ofSize: 19, weight: .regular)
+        f.font = .systemFont(ofSize: 18, weight: .regular)
         f.textColor = textColor
         f.placeholderString = placeholder
         f.delegate = context.coordinator
@@ -554,7 +598,13 @@ struct KeyField: NSViewRepresentable {
         context.coordinator.parent = self
         if f.stringValue != text { f.stringValue = text }
         f.textColor = textColor
-        f.placeholderString = placeholder
+        f.placeholderAttributedString = NSAttributedString(
+            string: placeholder,
+            attributes: [
+                .foregroundColor: NSColor.white.withAlphaComponent(0.36),
+                .font: NSFont.systemFont(ofSize: 18, weight: .regular),
+            ]
+        )
         if focus, f.window != nil, f.currentEditor() == nil {
             DispatchQueue.main.async {
                 f.window?.makeFirstResponder(f)
@@ -571,15 +621,54 @@ struct SurfaceView: View {
     /// En ajustes manda el borrador: lo que tocas se ve al instante en esta superficie.
     private var skin: Config { m.active }
     private var accent: Color { Color(nsColor: nsHex(skin.colorUser)) }
+    private var agentTint: Color { Color(nsColor: nsHex(skin.colorAgent)) }
     private var borderTint: Color { Color(nsColor: nsHex(skin.colorBorder)) }
     private var borderOpacity: Double { skin.borderEnabled ? skin.borderAlpha : 0 }
     private var backgroundAlpha: Double { skin.transparent ? max(0.05, min(1, skin.opacity)) : 1 }
     private var glassAlpha: Double { skin.transparent ? max(0, min(1, skin.blurRadius / 40)) : 1 }
 
+    /// El halo sigue al estado: rojo cuando habla el usuario, verde cuando
+    /// piensa o responde el agente.
+    private var glowTint: Color {
+        switch m.phase {
+        case .thinking, .transcribing, .speaking: return agentTint
+        case .error: return EnkiTheme.Palette.danger
+        default: return accent
+        }
+    }
+
+    private var panelBorder: Color {
+        switch m.phase {
+        case .thinking, .transcribing, .speaking, .error:
+            return glowTint
+        default:
+            return skin.borderEnabled ? borderTint : glowTint
+        }
+    }
+    private var panelGlow: Double {
+        guard skin.borderEnabled else { return 0 }
+        let state: Double
+        switch m.phase {
+        case .thinking, .transcribing, .speaking, .listening:
+            state = 1.0
+        case .error:
+            state = 0.55
+        default:
+            state = 0.72
+        }
+        return skin.borderAlpha * state
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header
-            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+            Rectangle()
+                .fill(LinearGradient(
+                    colors: [Color.white.opacity(0.02),
+                             Color.white.opacity(0.10),
+                             Color.white.opacity(0.02)],
+                    startPoint: .leading, endPoint: .trailing))
+                .frame(height: 1)
             if m.mode == .settings {
                 SettingsView(m: m)
             } else {
@@ -590,19 +679,14 @@ struct SurfaceView: View {
         .background(
             ZStack {
                 GlassBackground().opacity(glassAlpha)
-                LinearGradient(colors: [Color.black.opacity(0.28 * backgroundAlpha),
-                                        Color.black.opacity(0.48 * backgroundAlpha)],
-                               startPoint: .top, endPoint: .bottom)
+                EnkiGlassBackdrop(accent: glowTint, dim: backgroundAlpha)
             }
         )
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .strokeBorder(borderTint.opacity(0.55 * borderOpacity), lineWidth: 1.2)
-        )
-        .padding(14)
-        .shadow(color: borderTint.opacity(0.25 * borderOpacity), radius: 22)
+        .enkiPanel(accent: glowTint, border: panelBorder, glow: panelGlow,
+                   borderOpacity: borderOpacity)
+        .padding(56)
         .tint(accent)
+        .animation(.easeInOut(duration: 0.35), value: m.phase)
         .onPreferenceChange(AnswerHeightKey.self) { h in
             DispatchQueue.main.async { m.answerHeight = h }
         }
@@ -611,66 +695,81 @@ struct SurfaceView: View {
 
     private var header: some View {
         HStack(spacing: 14) {
-            AvatarView(path: skin.avatar) {
+            AvatarView(path: skin.avatar, tint: glowTint) {
                 m.mode == .settings ? m.leaveSettings() : m.showSettings()
             }
             if m.mode == .settings {
-                HStack {
-                    Text("Ajustes")
-                        .font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.9))
-                    Spacer()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Enki · Ajustes")
+                        .font(EnkiTheme.Typo.title(20))
+                        .foregroundStyle(EnkiTheme.Palette.textPrimary)
+                    Text("⌘, · Apariencia, voz, sesión, permisos y autonomía")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(EnkiTheme.Palette.textTertiary)
                 }
-                .frame(height: 76)
+                .frame(height: 80, alignment: .center)
                 .overlay(HeaderDrag(onEnd: { m.onDragEnd?() }))
+                Spacer(minLength: 8)
             } else if m.mode == .voice {
                 // La onda ocupa el hueco del texto: es la misma píldora, sin campo.
-                Waveform(wave: m.wave,
-                         user: Color(nsColor: nsHex(skin.colorUser)),
-                         agent: Color(nsColor: nsHex(skin.colorAgent)))
-                    .frame(height: 44)
+                Waveform(wave: m.wave, user: accent, agent: agentTint)
+                    .frame(height: 46)
                     .overlay(HeaderDrag(onClick: { m.onWaveTap?() },
                                         onEnd: { m.onDragEnd?() }))
                     .help("Cambiar a texto")
             } else {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.35))
-                    .frame(width: 24, height: 44)
-                    .overlay(HeaderDrag(onEnd: { m.onDragEnd?() }))
-                    .help("Arrastra para mover la píldora")
-                KeyField(text: $m.query, focus: m.focus,
-                         placeholder: "¿En qué puedo ayudarte?",
-                         textColor: .white,
-                         onSubmit: { m.openSelected() },
-                         onMove: { m.move($0) },
-                         onCancel: { m.close() })
-                    .frame(height: 30)
-                    .onChange(of: m.query) { _ in m.searchNow() }
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(EnkiTheme.Palette.textTertiary)
+                        .frame(width: 20, height: 36)
+                        .overlay(HeaderDrag(onEnd: { m.onDragEnd?() }))
+                        .help("Arrastra para mover la píldora")
+                    KeyField(text: $m.query, focus: m.focus,
+                             placeholder: "¿En qué puedo ayudarte?",
+                             textColor: .white,
+                             onSubmit: { m.openSelected() },
+                             onMove: { m.move($0) },
+                             onCancel: { m.close() })
+                        .frame(height: 30)
+                        .onChange(of: m.query) { _ in m.searchNow() }
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(Color.white.opacity(0.055))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(m.focus ? accent.opacity(0.42) : Color.white.opacity(0.10),
+                                      lineWidth: 1)
+                )
+                .shadow(color: m.focus ? accent.opacity(0.18) : .clear, radius: 10)
                 if m.phase == .thinking || m.phase == .speaking {
-                    ProgressView().controlSize(.small)
+                    ProgressView().controlSize(.small).tint(agentTint)
                 }
             }
             controls
         }
         .padding(.horizontal, 18)
-        .frame(height: 76)
+        .frame(height: 80)
     }
 
     private var controls: some View {
-        HStack(spacing: 6) {
-            IconButton(m.phase == .listening ? "mic.fill" : "mic",
-                       tip: m.phase == .listening ? "Terminar de escuchar" : "Hablar",
-                       active: m.phase == .listening, tint: accent) { m.onMic?() }
-            IconButton("square.fill", tip: "Abortar y cerrar") { m.stop() }
+        HStack(spacing: 8) {
+            EnkiIconButton(systemName: m.phase == .listening ? "mic.fill" : "mic",
+                           tip: m.phase == .listening ? "Terminar de escuchar" : "Hablar",
+                           active: m.phase == .listening, tint: accent) { m.onMic?() }
+            EnkiIconButton(systemName: "square.fill", tip: "Abortar y cerrar") { m.stop() }
             if m.mode == .voice {
-                IconButton("pencil",
-                           tip: m.drawing ? "Lápiz: soltar el ratón" : "Dibujar en pantalla",
-                           active: m.drawing, tint: accent) { m.onPencil?() }
+                EnkiIconButton(systemName: "pencil",
+                               tip: m.drawing ? "Lápiz: soltar el ratón" : "Dibujar en pantalla",
+                               active: m.drawing, tint: accent) { m.onPencil?() }
             }
-            IconButton("gearshape",
-                       tip: m.mode == .settings ? "Volver" : "Ajustes",
-                       active: m.mode == .settings, tint: accent) {
+            EnkiIconButton(systemName: "gearshape",
+                           tip: m.mode == .settings ? "Volver" : "Ajustes",
+                           active: m.mode == .settings, tint: accent) {
                 m.mode == .settings ? m.leaveSettings() : m.showSettings()
             }
         }
@@ -700,19 +799,36 @@ struct SurfaceView: View {
     }
 
     private var resultList: some View {
-        ScrollViewReader { proxy in
+        let trimmed = m.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ScrollViewReader { proxy in
             ScrollView {
-                VStack(spacing: 2) {
-                    ForEach(Array(m.results.enumerated()), id: \.offset) { i, row in
-                        ResultRow(row: row, selected: i == m.selected,
-                                  accent: accent)
-                            .onTapGesture { m.click(i) }
-                            .onTapGesture(count: 2) { m.click(i); m.openSelected() }
-                            .id(i)
+                if m.results.isEmpty {
+                    if !trimmed.isEmpty {
+                        VStack(spacing: 7) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 17, weight: .medium))
+                                .foregroundStyle(EnkiTheme.Palette.textTertiary)
+                            Text("Sin resultados para «\(trimmed)»")
+                                .font(EnkiTheme.Typo.body(12.5))
+                                .foregroundStyle(EnkiTheme.Palette.textSecondary)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
                     }
+                } else {
+                    VStack(spacing: 2) {
+                        ForEach(Array(m.results.enumerated()), id: \.offset) { i, row in
+                            ResultRow(row: row, selected: i == m.selected,
+                                      accent: accent)
+                                .onTapGesture { m.click(i) }
+                                .onTapGesture(count: 2) { m.click(i); m.openSelected() }
+                                .id(i)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
             }
             .onChange(of: m.selected) { v in
                 withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(v, anchor: .center) }
@@ -737,10 +853,11 @@ struct SurfaceView: View {
                                 Image(nsImage: icon).resizable().frame(width: 46, height: 46)
                             }
                             Text(app.title)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.white.opacity(0.75))
+                                .font(EnkiTheme.Typo.caption(11))
+                                .foregroundStyle(EnkiTheme.Palette.textSecondary)
                                 .lineLimit(1)
                         }
+                        .padding(4)
                     }
                     .buttonStyle(.plain)
                 }
@@ -751,65 +868,77 @@ struct SurfaceView: View {
     }
 
     private var answerCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 9) {
             if !m.transcript.isEmpty {
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .top, spacing: 9) {
                     Text("TÚ")
                         .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(Color(nsColor: nsHex(skin.colorUser)))
+                        .tracking(0.6)
+                        .foregroundStyle(accent)
                         .padding(.top, 3)
                     Text(m.transcript)
-                        .font(.system(size: 14))
-                        .foregroundStyle(.white.opacity(0.55))
+                        .font(EnkiTheme.Typo.body(13.5))
+                        .foregroundStyle(EnkiTheme.Palette.textSecondary)
                         .textSelection(.enabled)
                     Spacer(minLength: 0)
                 }
             }
             if m.phase == .thinking && m.answer.isEmpty {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
+                HStack(spacing: 9) {
+                    ProgressView().controlSize(.small).tint(agentTint)
                     Text("Pensando…")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .font(EnkiTheme.Typo.body(14))
+                        .foregroundStyle(EnkiTheme.Palette.textSecondary)
                 }
             }
             if !m.answer.isEmpty {
                 Text(styledAnswer)
-                    .font(.system(size: 15))
-                    .lineSpacing(3)
+                    .font(EnkiTheme.Typo.body(14.5))
+                    .lineSpacing(3.5)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if m.showConfirm {
                 HStack(spacing: 10) {
                     Text("¿Lo hago?")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.white.opacity(0.75))
+                        .font(EnkiTheme.Typo.body(13))
+                        .foregroundStyle(EnkiTheme.Palette.textPrimary)
                     Button("Sí") { m.answerConfirmation(true) }
-                        .buttonStyle(.borderedProminent)
-                        .tint(accent)
+                        .buttonStyle(EnkiPrimaryButtonStyle(tint: accent))
                     Button("No") { m.answerConfirmation(false) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(EnkiSecondaryButtonStyle())
                     Text("Enter / Esc")
                         .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.3))
+                        .foregroundStyle(EnkiTheme.Palette.textFaint)
                 }
                 .padding(.top, 2)
             }
             if !m.notice.isEmpty {
                 Text(m.notice)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .font(EnkiTheme.Typo.caption(11))
+                    .foregroundStyle(EnkiTheme.Palette.textTertiary)
             }
         }
-        .padding(14)
-        .background(Color.white.opacity(0.045))
+        .padding(15)
+        .background(
+            RoundedRectangle(cornerRadius: EnkiTheme.Radius.card, style: .continuous)
+                .fill(LinearGradient(colors: [Color.white.opacity(0.075),
+                                              Color.white.opacity(0.04)],
+                                     startPoint: .top, endPoint: .bottom))
+        )
         .overlay(alignment: .leading) {
-            Rectangle().fill(Color(nsColor: nsHex(skin.colorAgent)).opacity(0.5))
-                .frame(width: 2)
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(LinearGradient(colors: [agentTint.opacity(0.95), agentTint.opacity(0.25)],
+                                     startPoint: .top, endPoint: .bottom))
+                .frame(width: 3)
+                .padding(.vertical, 12)
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 10)
+        .overlay(
+            RoundedRectangle(cornerRadius: EnkiTheme.Radius.card, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
+        )
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
         .background(GeometryReader { g in
             Color.clear.preference(key: AnswerHeightKey.self, value: g.size.height)
         })
@@ -841,70 +970,57 @@ struct SurfaceView: View {
     private var footer: some View {
         HStack(spacing: 10) {
             Text(m.launcher ? "Aplicaciones" : "\(m.results.count) resultados")
-                .font(.system(size: 10))
-                .foregroundStyle(.white.opacity(0.3))
+                .font(EnkiTheme.Typo.caption(10.5))
+                .foregroundStyle(EnkiTheme.Palette.textFaint)
             Spacer()
             Button {
                 m.launcher.toggle()
             } label: {
                 Image(systemName: "square.grid.2x2")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.white.opacity(m.launcher ? 0.95 : 0.45))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(m.launcher ? Color.white : EnkiTheme.Palette.textTertiary)
+                    .frame(width: 28, height: 28)
+                    .background(Color.white.opacity(m.launcher ? 0.12 : 0.05))
+                    .clipShape(Circle())
             }
             .buttonStyle(.plain)
             .help("Lanzador de aplicaciones")
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 8)
-        .background(Color.black.opacity(0.18))
-    }
-}
-
-private struct IconButton: View {
-    let name: String
-    let tip: String
-    var active = false
-    var tint: Color?
-    let action: () -> Void
-
-    init(_ name: String, tip: String, active: Bool = false, tint: Color? = nil,
-         action: @escaping () -> Void) {
-        self.name = name
-        self.tip = tip
-        self.active = active
-        self.tint = tint
-        self.action = action
-    }
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: name)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(active ? (tint ?? .white) : .white.opacity(0.6))
-                .frame(width: 30, height: 30)
-                .background(Color.white.opacity(active ? 0.12 : 0.06))
-                .clipShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(tip)
+        .background(
+            Rectangle()
+                .fill(Color.black.opacity(0.22))
+                .overlay(alignment: .top) {
+                    Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1)
+                }
+        )
     }
 }
 
 private struct AvatarView: View {
     let path: String
+    var tint: Color = EnkiTheme.Palette.textPrimary
     let action: () -> Void
 
     var body: some View {
         Group {
             if let img = avatarImage(path) {
-                Image(nsImage: img).resizable().scaledToFit()
+                Image(nsImage: img).resizable().scaledToFill()
             } else {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 26))
+                    .font(.system(size: 24))
                     .foregroundStyle(.white.opacity(0.5))
             }
         }
-        .frame(width: 60, height: 60)
+        .frame(width: 58, height: 58)
+        .clipShape(RoundedRectangle(cornerRadius: EnkiTheme.Radius.avatar, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: EnkiTheme.Radius.avatar, style: .continuous)
+                .strokeBorder(tint.opacity(0.38), lineWidth: 1)
+        )
+        .shadow(color: tint.opacity(0.30), radius: 12)
+        .contentShape(RoundedRectangle(cornerRadius: EnkiTheme.Radius.avatar, style: .continuous))
         .onTapGesture(perform: action)
         .help("Ajustes")
     }
@@ -916,7 +1032,7 @@ private struct ResultRow: View {
     let accent: Color
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 11) {
             if let icon = row.icon {
                 Image(nsImage: icon).resizable().frame(width: 26, height: 26)
             } else {
@@ -927,28 +1043,30 @@ private struct ResultRow: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.92))
+                    .font(EnkiTheme.Typo.label(13))
+                    .foregroundStyle(EnkiTheme.Palette.textPrimary)
                     .lineLimit(1)
                 if !row.detail.isEmpty {
                     Text(row.detail)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.white.opacity(0.38))
+                        .font(EnkiTheme.Typo.caption(10.5))
+                        .foregroundStyle(EnkiTheme.Palette.textTertiary)
                         .lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 11)
         .frame(height: 44)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(selected ? accent.opacity(0.12) : Color.clear)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(selected ? accent.opacity(0.14)
+                               : Color.white.opacity(0.028))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(selected ? accent.opacity(0.5) : Color.clear, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(selected ? accent.opacity(0.45) : Color.white.opacity(0.05), lineWidth: 1)
         )
+        .shadow(color: selected ? accent.opacity(0.16) : .clear, radius: 8)
         .contentShape(Rectangle())
     }
 }
@@ -959,8 +1077,8 @@ private struct PreviewPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(url?.lastPathComponent ?? "")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.55))
+                .font(EnkiTheme.Typo.caption(11))
+                .foregroundStyle(EnkiTheme.Palette.textSecondary)
                 .lineLimit(1)
                 .padding(.horizontal, 12)
                 .padding(.top, 10)
@@ -973,7 +1091,7 @@ private struct PreviewPane: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.opacity(0.15))
+        .background(Color.black.opacity(0.18))
     }
 }
 
@@ -1007,21 +1125,14 @@ struct QuickLook: NSViewRepresentable {
 struct SettingsView: View {
     @ObservedObject var m: SurfaceModel
 
+    private var accent: Color { Color(nsColor: nsHex(m.draft.colorUser)) }
+    private var agentTint: Color { Color(nsColor: nsHex(m.draft.colorAgent)) }
+    private let tabs = ["Apariencia", "Voz", "Sesión", "Permisos", "Autonomía"]
+
     var body: some View {
         VStack(spacing: 0) {
-            Picker("", selection: $m.settingsTab) {
-                Text("Apariencia").tag(0)
-                Text("Voz").tag(1)
-                Text("Sesión").tag(2)
-                Text("Permisos").tag(3)
-                Text("Autonomía").tag(4)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
-
-            ScrollView {
+            tabBar
+            ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 16) {
                     switch m.settingsTab {
                     case 0: appearance
@@ -1031,70 +1142,194 @@ struct SettingsView: View {
                     default: autonomy
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 8)
+                .padding(.horizontal, 22)
+                .padding(.top, 6)
+                .padding(.bottom, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-
-            HStack {
-                Text(m.notice)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.45))
-                Spacer()
-                Button("Cerrar") { m.close() }
-                    .buttonStyle(.bordered)
-                Button("Aplicar") { m.apply() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color(nsColor: nsHex(m.draft.colorUser)))
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .background(Color.black.opacity(0.18))
+            footer
         }
     }
 
-    private var appearance: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Group {
-                Toggle("Cristal (transparente y desenfocado)", isOn: $m.draft.transparent)
-                Labeled("Opacidad del fondo", value: $m.draft.opacity, range: 0.05...1, format: "%.2f")
-                Labeled("Desenfoque", value: $m.draft.blurRadius, range: 0...40, format: "%.0f")
-            }
-            Text("Colocación")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.55))
-            positionGrid
-            HStack(spacing: 24) {
-                colorPicker("Onda del usuario", key: $m.draft.colorUser)
-                colorPicker("Onda del agente", key: $m.draft.colorAgent)
-            }
-            HStack(spacing: 16) {
-                Toggle("Borde y halo", isOn: $m.draft.borderEnabled)
-                if m.draft.borderEnabled {
-                    colorPicker("Color del borde", key: $m.draft.colorBorder)
+    // MARK: barra y pie
+
+    private var tabBar: some View {
+        HStack(spacing: 3) {
+            ForEach(tabs.indices, id: \.self) { i in
+                Button {
+                    withAnimation(.easeOut(duration: 0.16)) { m.settingsTab = i }
+                } label: {
+                    Text(tabs[i])
+                        .font(.system(size: 12.5, weight: m.settingsTab == i ? .semibold : .regular))
+                        .foregroundStyle(m.settingsTab == i ? Color.white : EnkiTheme.Palette.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(m.settingsTab == i
+                                      ? AnyShapeStyle(LinearGradient(colors: [accent.opacity(0.58), accent.opacity(0.28)],
+                                                                     startPoint: .top, endPoint: .bottom))
+                                      : AnyShapeStyle(Color.clear))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(m.settingsTab == i ? accent.opacity(0.45) : Color.clear, lineWidth: 1)
+                        )
+                        .contentShape(Rectangle())
                 }
-            }
-            Labeled("Opacidad del borde", value: $m.draft.borderAlpha,
-                    range: 0...1, format: "%.2f")
-            HStack(spacing: 12) {
-                AvatarView(path: m.draft.avatar) { m.pickAvatar() }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Avatar")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.55))
-                    Text("PNG transparente, escalado dentro de la píldora sin marco.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.35))
-                    HStack {
-                        Button("Cambiar imagen…") { m.pickAvatar() }
-                            .buttonStyle(.bordered)
-                        Button("Restaurar") { m.draft.avatar = "" }
-                            .buttonStyle(.bordered)
-                    }
-                }
+                .buttonStyle(.plain)
             }
         }
-        .foregroundStyle(.white.opacity(0.85))
+        .padding(4)
+        .background(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(Color.black.opacity(0.24))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+        )
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, 10)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 12) {
+            Text(m.notice.isEmpty ? "Los cambios se aplican a la píldora al instante." : m.notice)
+                .font(EnkiTheme.Typo.caption(11))
+                .foregroundStyle(EnkiTheme.Palette.textTertiary)
+                .lineLimit(1)
+            Spacer()
+            Button("Cerrar") { m.close() }
+                .buttonStyle(EnkiSecondaryButtonStyle())
+            Button("Aplicar") { m.apply() }
+                .buttonStyle(EnkiPrimaryButtonStyle(tint: accent))
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(
+            Rectangle()
+                .fill(Color.black.opacity(0.24))
+                .overlay(alignment: .top) {
+                    Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1)
+                }
+        )
+    }
+
+    // MARK: controles reutilizables
+
+    private func settingToggle(_ title: String, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 12) {
+            Text(title)
+                .font(EnkiTheme.Typo.body(12.5))
+                .foregroundStyle(EnkiTheme.Palette.textSecondary)
+            Spacer(minLength: 12)
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(accent)
+        }
+    }
+
+    private func settingSlider(_ title: String, value: Binding<Double>,
+                               range: ClosedRange<Double>, format: String) -> some View {
+        HStack(spacing: 14) {
+            Text(title)
+                .font(EnkiTheme.Typo.body(12.5))
+                .foregroundStyle(EnkiTheme.Palette.textSecondary)
+                .frame(width: 170, alignment: .leading)
+            Slider(value: value, in: range)
+                .tint(accent)
+            Text(String(format: format, value.wrappedValue))
+                .font(EnkiTheme.Typo.mono(11))
+                .foregroundStyle(EnkiTheme.Palette.textTertiary)
+                .frame(width: 42, alignment: .trailing)
+        }
+    }
+
+    private func colorPicker(_ title: String, key: Binding<String>) -> some View {
+        HStack(spacing: 10) {
+            ColorPicker("", selection: Binding(
+                get: { Color(hexString: key.wrappedValue) ?? .red },
+                set: { key.wrappedValue = $0.hexString }
+            ), supportsOpacity: false)
+            .labelsHidden()
+            Text(title)
+                .font(EnkiTheme.Typo.body(12.5))
+                .foregroundStyle(EnkiTheme.Palette.textSecondary)
+        }
+    }
+
+    // MARK: apariencia
+
+    private var appearance: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            EnkiCard {
+                VStack(spacing: 14) {
+                    settingToggle("Cristal (transparente y desenfocado)", isOn: $m.draft.transparent)
+                    settingSlider("Opacidad del fondo", value: $m.draft.opacity, range: 0.05...1, format: "%.2f")
+                    settingSlider("Desenfoque", value: $m.draft.blurRadius, range: 0...40, format: "%.0f")
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                EnkiSectionLabel(text: "Colocación")
+                HStack(alignment: .top, spacing: 22) {
+                    positionGrid
+                    VStack(alignment: .leading, spacing: 8) {
+                        positionButton("Libre (arrastra la píldora)", "hand.draw", "free")
+                        Text("En «Libre» se recuerda siempre la última posición.")
+                            .font(EnkiTheme.Typo.caption(10.5))
+                            .foregroundStyle(EnkiTheme.Palette.textFaint)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+
+            EnkiCard {
+                HStack(spacing: 30) {
+                    colorPicker("Onda del usuario", key: $m.draft.colorUser)
+                    colorPicker("Onda del agente", key: $m.draft.colorAgent)
+                    Spacer(minLength: 0)
+                }
+            }
+
+            EnkiCard {
+                VStack(spacing: 14) {
+                    HStack(spacing: 18) {
+                        settingToggle("Borde y halo", isOn: $m.draft.borderEnabled)
+                        if m.draft.borderEnabled {
+                            colorPicker("Color del borde", key: $m.draft.colorBorder)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    settingSlider("Opacidad del borde", value: $m.draft.borderAlpha,
+                                  range: 0...1, format: "%.2f")
+                }
+            }
+
+            HStack(spacing: 14) {
+                AvatarView(path: m.draft.avatar, tint: accent) { m.pickAvatar() }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Avatar")
+                        .font(EnkiTheme.Typo.title(12.5))
+                        .foregroundStyle(EnkiTheme.Palette.textSecondary)
+                    Text("PNG transparente, escalado dentro de la píldora sin marco.")
+                        .font(EnkiTheme.Typo.caption(11))
+                        .foregroundStyle(EnkiTheme.Palette.textFaint)
+                    HStack(spacing: 8) {
+                        Button("Cambiar imagen…") { m.pickAvatar() }
+                            .buttonStyle(EnkiSecondaryButtonStyle())
+                        Button("Restaurar") { m.draft.avatar = "" }
+                            .buttonStyle(EnkiSecondaryButtonStyle())
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 2)
+        }
+        .foregroundStyle(EnkiTheme.Palette.textPrimary)
         .toggleStyle(.switch)
     }
 
@@ -1110,129 +1345,173 @@ struct SettingsView: View {
             ("bottom", "arrow.down", "Abajo centro"),
             ("bottomRight", "arrow.down.right", "Abajo derecha"),
         ]
-        return HStack(spacing: 18) {
-            VStack(spacing: 8) {
-                ForEach(0..<3, id: \.self) { r in
-                    HStack(spacing: 8) {
-                        ForEach(0..<3, id: \.self) { c in
-                            let o = options[r * 3 + c]
-                            Button {
-                                m.draft.position = o.0
-                            } label: {
-                                Image(systemName: o.1)
-                                    .font(.system(size: 12))
-                                    .frame(width: 32, height: 26)
-                                    .background(m.draft.position == o.0
-                                                ? Color(nsColor: nsHex(m.draft.colorUser)).opacity(0.3)
-                                                : Color.white.opacity(0.06))
-                                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                            }
-                            .buttonStyle(.plain)
-                            .help(o.2)
+        return VStack(spacing: 7) {
+            ForEach(0..<3, id: \.self) { r in
+                HStack(spacing: 7) {
+                    ForEach(0..<3, id: \.self) { c in
+                        let o = options[r * 3 + c]
+                        Button {
+                            m.draft.position = o.0
+                        } label: {
+                            Image(systemName: o.1)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(m.draft.position == o.0 ? Color.white : EnkiTheme.Palette.textSecondary)
+                                .frame(width: 36, height: 30)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(m.draft.position == o.0 ? accent.opacity(0.32) : Color.white.opacity(0.055))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .strokeBorder(m.draft.position == o.0 ? accent.opacity(0.65) : Color.white.opacity(0.08),
+                                                      lineWidth: 1)
+                                )
                         }
+                        .buttonStyle(.plain)
+                        .help(o.2)
                     }
                 }
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                positionButton("Libre (arrastra la píldora)", "hand.draw", "free")
-                Text("En «Libre» se recuerda siempre la última posición.")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.3))
             }
         }
     }
 
     private func positionButton(_ title: String, _ icon: String, _ value: String) -> some View {
-        Button {
+        let active = m.draft.position == value
+        return Button {
             m.draft.position = value
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 11))
-                Text(title).font(.system(size: 11))
+                Image(systemName: icon).font(.system(size: 11, weight: .medium))
+                Text(title).font(.system(size: 11.5, weight: .medium))
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(m.draft.position == value
-                        ? Color(nsColor: nsHex(m.draft.colorUser)).opacity(0.25)
-                        : Color.white.opacity(0.06))
-            .clipShape(Capsule())
+            .foregroundStyle(active ? Color.white : EnkiTheme.Palette.textSecondary)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .background(
+                Capsule().fill(active ? accent.opacity(0.32) : Color.white.opacity(0.055))
+            )
+            .overlay(
+                Capsule().strokeBorder(active ? accent.opacity(0.60) : Color.white.opacity(0.10), lineWidth: 1)
+            )
         }
         .buttonStyle(.plain)
     }
 
-    private func colorPicker(_ title: String, key: Binding<String>) -> some View {
-        HStack(spacing: 10) {
-            ColorPicker("", selection: Binding(
-                get: { Color(hexString: key.wrappedValue) ?? .red },
-                set: { key.wrappedValue = $0.hexString }
-            ), supportsOpacity: false)
-            .labelsHidden()
-            Text(title)
-                .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.7))
-        }
-    }
+    // MARK: voz
 
     private var voice: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Picker("Idioma", selection: $m.draft.language) {
-                Text("Español").tag("es")
-                Text("Català").tag("ca")
-                Text("English").tag("en")
-            }
-            .onChange(of: m.draft.language) { _ in m.draft.voice = "" }
+        let items = Voices.all.filter { $0.lang.hasPrefix(m.draft.language + "_") }
+        return VStack(alignment: .leading, spacing: 16) {
+            EnkiCard {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 14) {
+                        Text("Idioma")
+                            .font(EnkiTheme.Typo.body(12.5))
+                            .foregroundStyle(EnkiTheme.Palette.textSecondary)
+                            .frame(width: 120, alignment: .leading)
+                        Picker("", selection: $m.draft.language) {
+                            Text("Español").tag("es")
+                            Text("Català").tag("ca")
+                            Text("English").tag("en")
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 300)
+                        .onChange(of: m.draft.language) { _ in m.draft.voice = "" }
+                        Spacer(minLength: 0)
+                    }
 
-            let items = Voices.all.filter { $0.lang.hasPrefix(m.draft.language + "_") }
-            Picker("Voz", selection: $m.draft.voice) {
-                Text("Automática").tag("")
-                ForEach(items, id: \.name) { v in
-                    Text("\(v.name) · \(v.lang)").tag(v.name)
+                    HStack(spacing: 14) {
+                        Text("Voz")
+                            .font(EnkiTheme.Typo.body(12.5))
+                            .foregroundStyle(EnkiTheme.Palette.textSecondary)
+                            .frame(width: 120, alignment: .leading)
+                        Picker("", selection: $m.draft.voice) {
+                            Text("Automática").tag("")
+                            ForEach(items, id: \.name) { v in
+                                Text("\(v.name) · \(v.lang)").tag(v.name)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: 300, alignment: .leading)
+                        Spacer(minLength: 0)
+                    }
+
+                    settingSlider("Velocidad", value: $m.draft.rate, range: 120...260, format: "%.0f")
                 }
             }
-            Labeled("Velocidad", value: $m.draft.rate, range: 120...260, format: "%.0f")
-            Button("Probar voz") {
-                let name = m.draft.voice.isEmpty
-                    ? (Voices.pick(m.draft.language) ?? "Mónica")
-                    : m.draft.voice
-                m.onTestVoice?(name, m.draft.rate)
+
+            HStack(spacing: 10) {
+                Button("Probar voz") {
+                    let name = m.draft.voice.isEmpty
+                        ? (Voices.pick(m.draft.language) ?? "Mónica")
+                        : m.draft.voice
+                    m.onTestVoice?(name, m.draft.rate)
+                }
+                .buttonStyle(EnkiPrimaryButtonStyle(tint: accent))
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.bordered)
         }
-        .foregroundStyle(.white.opacity(0.85))
+        .foregroundStyle(EnkiTheme.Palette.textPrimary)
     }
 
+    // MARK: sesión
+
     private var session: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Nombre de la sesión")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.55))
-            TextField("ENKI", text: $m.draft.sessionName)
-                .textFieldStyle(.plain)
-                .font(.system(size: 15))
-                .padding(8)
-                .background(Color.white.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-            Text("Así aparece en la lista de sesiones de OpenCode.")
-                .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.35))
-            Toggle("Guardar historial", isOn: $m.draft.historyEnabled)
-            HStack {
-                Text("Renovar cada \(m.draft.refreshDays) días")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.7))
-                Stepper("", value: $m.draft.refreshDays, in: 1...30)
-                    .labelsHidden()
+        VStack(alignment: .leading, spacing: 16) {
+            EnkiCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Nombre de la sesión")
+                        .font(EnkiTheme.Typo.title(12.5))
+                        .foregroundStyle(EnkiTheme.Palette.textSecondary)
+                    TextField("ENKI", text: $m.draft.sessionName)
+                        .textFieldStyle(.plain)
+                        .font(EnkiTheme.Typo.body(14.5))
+                        .foregroundStyle(EnkiTheme.Palette.textPrimary)
+                        .padding(9)
+                        .background(
+                            RoundedRectangle(cornerRadius: EnkiTheme.Radius.field, style: .continuous)
+                                .fill(Color.white.opacity(0.055))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: EnkiTheme.Radius.field, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+                        )
+                    Text("Así aparece en la lista de sesiones de OpenCode.")
+                        .font(EnkiTheme.Typo.caption(11))
+                        .foregroundStyle(EnkiTheme.Palette.textFaint)
+                }
             }
-            Button("Borrar historial ahora") { m.onClearHistory?() }
-                .buttonStyle(.bordered)
-                .tint(.red)
-            Text("Borra la sesión y crea otra vacía con el mismo nombre.")
-                .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.35))
+
+            EnkiCard {
+                VStack(spacing: 14) {
+                    settingToggle("Guardar historial", isOn: $m.draft.historyEnabled)
+                    HStack(spacing: 12) {
+                        Text("Renovar cada \(m.draft.refreshDays) días")
+                            .font(EnkiTheme.Typo.body(12.5))
+                            .foregroundStyle(EnkiTheme.Palette.textSecondary)
+                        Spacer()
+                        Stepper("", value: $m.draft.refreshDays, in: 1...30)
+                            .labelsHidden()
+                    }
+                }
+            }
+
+            HStack(spacing: 10) {
+                Button("Borrar historial ahora") { m.onClearHistory?() }
+                    .buttonStyle(EnkiSecondaryButtonStyle())
+                Text("Borra la sesión y crea otra vacía con el mismo nombre.")
+                    .font(EnkiTheme.Typo.caption(11))
+                    .foregroundStyle(EnkiTheme.Palette.textFaint)
+                Spacer(minLength: 0)
+            }
         }
-        .foregroundStyle(.white.opacity(0.85))
+        .foregroundStyle(EnkiTheme.Palette.textPrimary)
         .toggleStyle(.switch)
     }
+
+    // MARK: permisos
 
     struct PermissionItem: Identifiable {
         let id: String
@@ -1244,52 +1523,76 @@ struct SettingsView: View {
     private var permissions: some View {
         let items = permissionItems()
         return VStack(alignment: .leading, spacing: 12) {
-            ForEach(items) { p in
-                HStack(spacing: 10) {
-                    Image(systemName: p.granted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                        .foregroundStyle(p.granted ? .green : .orange)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(p.title).font(.system(size: 13, weight: .medium))
-                        Text(p.detail)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.white.opacity(0.35))
+            VStack(spacing: 8) {
+                ForEach(items) { p in
+                    HStack(spacing: 11) {
+                        Image(systemName: p.granted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                            .font(.system(size: 15))
+                            .foregroundStyle(p.granted ? EnkiTheme.Palette.success : EnkiTheme.Palette.warning)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.title)
+                                .font(EnkiTheme.Typo.label(13))
+                                .foregroundStyle(EnkiTheme.Palette.textPrimary)
+                            Text(p.detail)
+                                .font(EnkiTheme.Typo.caption(11))
+                                .foregroundStyle(EnkiTheme.Palette.textTertiary)
+                        }
+                        Spacer(minLength: 8)
+                        Button("Abrir") { openPrivacy(p.id) }
+                            .buttonStyle(EnkiSecondaryButtonStyle())
                     }
-                    Spacer()
-                    Button("Abrir") { openPrivacy(p.id) }
-                        .buttonStyle(.bordered)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .background(
+                        RoundedRectangle(cornerRadius: EnkiTheme.Radius.card, style: .continuous)
+                            .fill(EnkiTheme.Palette.card)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: EnkiTheme.Radius.card, style: .continuous)
+                            .strokeBorder(EnkiTheme.Palette.stroke, lineWidth: 1)
+                    )
                 }
             }
             Text("El micrófono se pide al hablar. El resto de permisos deben concederse en Ajustes del Sistema; tras concederlos, macOS puede pedir reiniciar la app.")
-                .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.35))
-                .padding(.top, 6)
+                .font(EnkiTheme.Typo.caption(11))
+                .foregroundStyle(EnkiTheme.Palette.textFaint)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
         }
-        .foregroundStyle(.white.opacity(0.85))
     }
 
+    // MARK: autonomía
+
     private var autonomy: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Picker("", selection: $m.draft.autonomy) {
-                Text("Completa").tag("full")
-                Text("Parcial").tag("partial")
-                Text("Mínima").tag("minimal")
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            VStack(alignment: .leading, spacing: 8) {
-                Text(autonomyTitle)
-                    .font(.system(size: 13, weight: .semibold))
-                Text(autonomyDetail)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.5))
-                    .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 16) {
+            EnkiCard {
+                VStack(alignment: .leading, spacing: 16) {
+                    Picker("", selection: $m.draft.autonomy) {
+                        Text("Completa").tag("full")
+                        Text("Parcial").tag("partial")
+                        Text("Mínima").tag("minimal")
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .tint(accent)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(autonomyTitle)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(EnkiTheme.Palette.textPrimary)
+                        Text(autonomyDetail)
+                            .font(EnkiTheme.Typo.body(12))
+                            .foregroundStyle(EnkiTheme.Palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
             Text("Ningún nivel permite borrar datos del sistema por su cuenta: lo destructivo siempre se pregunta, igual que en OpenCode.")
-                .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.35))
+                .font(EnkiTheme.Typo.caption(11))
+                .foregroundStyle(EnkiTheme.Palette.textFaint)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .foregroundStyle(.white.opacity(0.85))
+        .foregroundStyle(EnkiTheme.Palette.textPrimary)
     }
 
     private var autonomyTitle: String {
@@ -1310,21 +1613,6 @@ struct SettingsView: View {
             return "Ejecuta directamente lo necesario para cumplir lo que pides. Aun así, lo destructivo o irreversible se pregunta."
         }
     }
-}
-
-private func Labeled(_ title: String, value: Binding<Double>,
-                     range: ClosedRange<Double>, format: String) -> some View {
-    HStack(spacing: 12) {
-        Text(title)
-            .font(.system(size: 12))
-            .frame(width: 150, alignment: .leading)
-        Slider(value: value, in: range)
-        Text(String(format: format, value.wrappedValue))
-            .font(.system(size: 11, design: .monospaced))
-            .foregroundStyle(.white.opacity(0.45))
-            .frame(width: 42, alignment: .trailing)
-    }
-    .foregroundStyle(.white.opacity(0.7))
 }
 
 // MARK: - Permisos
@@ -1383,7 +1671,7 @@ final class SurfaceController {
     var onMoved: ((NSPoint) -> Void)?
 
     init() {
-        panel = SurfacePanel(contentRect: NSRect(x: 0, y: 0, width: 640, height: 105),
+        panel = SurfacePanel(contentRect: NSRect(x: 0, y: 0, width: 704, height: 193),
                              styleMask: [.borderless, .fullSizeContentView],
                              backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -1394,6 +1682,7 @@ final class SurfaceController {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.animationBehavior = .none
+        panel.appearance = NSAppearance(named: .darkAqua)
         panel.alphaValue = 0
 
         let host = NSHostingView(rootView: SurfaceView(m: model))
@@ -1521,16 +1810,16 @@ final class SurfaceController {
         let maxW = max(320, vis.width - 40)
         let maxH = max(200, vis.height - 60)
         if model.mode == .settings {
-            return NSSize(width: min(900, maxW), height: min(660, maxH))
+            return NSSize(width: min(964, maxW), height: min(724, maxH))
         }
         let wide = model.previewURL != nil
-        var h: CGFloat = 28 + 77
+        var h: CGFloat = 112 + 80 + 1
         if model.answerVisible { h += model.answerHeight }
         h += model.mode == .search && model.launcher ? 344 : model.listBoxHeight
-        if model.footerVisible { h += 34 }
-        if model.previewURL != nil { h = max(h, 430) }
-        return NSSize(width: min(wide ? 880 : 640, maxW),
-                      height: min(max(h, 105), maxH))
+        if model.footerVisible { h += 44 }
+        if model.previewURL != nil { h = max(h, 530) }
+        return NSSize(width: min(wide ? 944 : 704, maxW),
+                      height: min(max(h, 193), maxH))
     }
 
     /// Varios cambios del modelo llegan en el mismo ciclo (texto, fase, altura).
